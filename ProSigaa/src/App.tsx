@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
-import { Routes, Route, Navigate } from 'react-router-dom'
+import { Routes, Route, Navigate, useNavigate } from 'react-router-dom'
+import { useEffect } from 'react'
 import { AppProvider } from './context/AppContext'
 import { LandingPage } from './pages/LandingPage'
 import { FeedPage } from './pages/FeedPage'
@@ -8,7 +9,30 @@ import { AuthPage } from './pages/AuthPage'
 
 function hasSession(): boolean {
   const userId = Number(window.localStorage.getItem('usuarioId'))
-  return Number.isSafeInteger(userId) && userId > 0
+  return Number.isSafeInteger(userId) && userId > 0 && Boolean(window.localStorage.getItem('accessToken'))
+}
+
+function OAuthCallback() {
+  const navigate = useNavigate()
+
+  useEffect(() => {
+    const query = new URLSearchParams(window.location.search)
+    const fragment = new URLSearchParams(window.location.hash.slice(1))
+    const token = fragment.get('token')
+    const userId = query.get('usuarioId')
+    const userName = query.get('usuarioNome')
+    if (token && userId) {
+      window.localStorage.setItem('accessToken', token)
+      window.localStorage.setItem('usuarioId', userId)
+      if (userName) window.localStorage.setItem('usuarioNome', userName)
+      window.history.replaceState(null, '', window.location.pathname)
+      navigate('/feed', { replace: true })
+      return
+    }
+    navigate('/login', { replace: true })
+  }, [navigate])
+
+  return null
 }
 
 function RequireAuth({ children }: { children: ReactNode }) {
@@ -21,6 +45,7 @@ function App() {
   return (
     <AppProvider>
       <Routes>
+        <Route path="/oauth2/callback" element={<OAuthCallback />} />
         <Route path="/" element={<LandingPage />} />
         <Route path="/login" element={hasSession() ? <Navigate to="/feed" replace /> : <AuthPage />} />
         <Route path="/feed" element={<RequireAuth><FeedPage /></RequireAuth>} />

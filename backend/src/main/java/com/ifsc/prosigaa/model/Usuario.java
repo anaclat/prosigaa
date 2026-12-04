@@ -6,7 +6,9 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 @Entity
 public class Usuario {
@@ -34,6 +36,12 @@ public class Usuario {
 
     @OneToMany(mappedBy = "usuario")
     private List<CurtidaComentario> curtidasComentario = new ArrayList<>();
+
+    @ManyToMany
+    @JoinTable(name = "usuario_grupos",
+            joinColumns = @JoinColumn(name = "usuario_id"),
+            inverseJoinColumns = @JoinColumn(name = "grupo_id"))
+    private Set<GrupoUsuario> grupos = new HashSet<>();
 
     protected Usuario() {
     }
@@ -83,7 +91,15 @@ public class Usuario {
         return tipo;
     }
 
+    public void atualizarTipo(TipoUsuario tipo) {
+        this.tipo = tipo;
+    }
+
     public LocalDateTime getCriadoEm() {
         return criadoEm;
+    }
+
+    public Set<GrupoUsuario> getGrupos() {
+        return grupos;
     }
 }

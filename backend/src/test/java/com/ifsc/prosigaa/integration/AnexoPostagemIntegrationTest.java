@@ -1,6 +1,7 @@
 package com.ifsc.prosigaa.integration;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.ifsc.prosigaa.controller.JwtTestAuth;
 import com.ifsc.prosigaa.dto.CadastroPostagemDTO;
 import com.ifsc.prosigaa.enums.TipoPostagem;
 import com.ifsc.prosigaa.repository.FaseRepository;
@@ -71,7 +72,8 @@ class AnexoPostagemIntegrationTest {
                 "arquivos", "resumo.pdf", "application/pdf", conteudoPdf
         );
 
-        var resposta = mockMvc.perform(multipart("/postagens").file(dados).file(arquivo))
+        var resposta = mockMvc.perform(multipart("/postagens").file(dados).file(arquivo)
+                        .with(JwtTestAuth.user(usuario.getId(), "ALUNO")))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.anexos[0].nome").value("resumo.pdf"))
                 .andExpect(jsonPath("$.anexos[0].tipoConteudo").value("application/pdf"))

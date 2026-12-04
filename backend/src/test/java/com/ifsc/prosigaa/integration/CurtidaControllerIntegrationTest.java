@@ -1,5 +1,6 @@
 package com.ifsc.prosigaa.integration;
 
+import com.ifsc.prosigaa.controller.JwtTestAuth;
 import com.ifsc.prosigaa.model.CurtidaComentario;
 import com.ifsc.prosigaa.model.CurtidaPostagem;
 import com.ifsc.prosigaa.model.Postagem;
@@ -61,7 +62,7 @@ class CurtidaControllerIntegrationTest {
                         "/curtidas/postagens/{postagemId}/usuarios/{usuarioId}",
                         postagem.getId(),
                         usuario.getId()
-                ))
+        ).with(JwtTestAuth.user(usuario.getId(), "ALUNO")))
                 .andExpect(status().isOk());
 
         assertFalse(curtidaPostagemRepository.existsById(curtida.getId()));
@@ -73,7 +74,8 @@ class CurtidaControllerIntegrationTest {
         Postagem postagem = postagemRepository.findAll().get(0);
         curtidaPostagemRepository.save(new CurtidaPostagem(usuario, postagem));
 
-        mockMvc.perform(get("/curtidas/postagens").param("usuarioId", usuario.getId().toString()))
+        mockMvc.perform(get("/curtidas/postagens").with(JwtTestAuth.user(usuario.getId(), "ALUNO"))
+                        .param("usuarioId", usuario.getId().toString()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$").isArray())
                 .andExpect(jsonPath("$[0]").value(postagem.getId()));
@@ -91,7 +93,7 @@ class CurtidaControllerIntegrationTest {
                         "/curtidas/comentarios/{comentarioId}/usuarios/{usuarioId}",
                         comentario.getId(),
                         usuario.getId()
-                ))
+        ).with(JwtTestAuth.user(usuario.getId(), "ALUNO")))
                 .andExpect(status().isOk());
 
         assertFalse(curtidaComentarioRepository.existsById(curtida.getId()));

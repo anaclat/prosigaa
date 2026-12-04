@@ -1,10 +1,15 @@
 package com.ifsc.prosigaa.controller;
 
 import com.ifsc.prosigaa.service.CurtidaService;
+import com.ifsc.prosigaa.security.JwtService;
+import com.ifsc.prosigaa.config.SecurityConfig;
+import com.ifsc.prosigaa.security.JwtAuthenticationFilter;
+import com.ifsc.prosigaa.service.UsuarioService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.context.annotation.Import;
 import org.springframework.test.web.servlet.MockMvc;
 
 import java.util.List;
@@ -20,6 +25,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @WebMvcTest(CurtidaController.class)
+@Import({SecurityConfig.class, JwtAuthenticationFilter.class})
 class CurtidaControllerTest {
 
     @Autowired
@@ -28,11 +34,18 @@ class CurtidaControllerTest {
     @MockitoBean
     private CurtidaService curtidaService;
 
+    @MockitoBean
+    private JwtService jwtService;
+
+    @MockitoBean
+    private UsuarioService usuarioService;
+
     @Test
     void deveCurtirPostagemComSucesso() throws Exception {
         doNothing().when(curtidaService).curtirPostagem(1L, 10L);
 
-        mockMvc.perform(post("/curtidas/postagens/1").contentType(APPLICATION_JSON).content("{\"usuarioId\":10}"))
+        mockMvc.perform(post("/curtidas/postagens/1").with(JwtTestAuth.user(10L, "ALUNO"))
+                        .contentType(APPLICATION_JSON).content("{\"usuarioId\":10}"))
         .andExpect(status().isCreated())
         .andExpect(jsonPath("$.mensagem").value("Postagem curtida."));
     }
@@ -41,7 +54,7 @@ class CurtidaControllerTest {
     void deveListarIdentificadoresDasPostagensCurtidasPeloUsuario() throws Exception {
         when(curtidaService.listarPostagensCurtidas(10L)).thenReturn(List.of(1L, 3L));
 
-        mockMvc.perform(get("/curtidas/postagens").param("usuarioId", "10"))
+        mockMvc.perform(get("/curtidas/postagens").with(JwtTestAuth.user(10L, "ALUNO")).param("usuarioId", "10"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0]").value(1))
                 .andExpect(jsonPath("$[1]").value(3));
@@ -49,7 +62,7 @@ class CurtidaControllerTest {
 
     @Test
     void deveRemoverCurtidaDePostagemComSucesso() throws Exception {
-        mockMvc.perform(delete("/curtidas/postagens/1")
+        mockMvc.perform(delete("/curtidas/postagens/1").with(JwtTestAuth.user(10L, "ALUNO"))
                         .contentType(APPLICATION_JSON)
                         .content("{\"usuarioId\":10}"))
                 .andExpect(status().isOk())
@@ -58,7 +71,7 @@ class CurtidaControllerTest {
 
     @Test
     void deveRemoverCurtidaDeComentarioComSucesso() throws Exception {
-        mockMvc.perform(delete("/curtidas/comentarios/2")
+        mockMvc.perform(delete("/curtidas/comentarios/2").with(JwtTestAuth.user(10L, "ALUNO"))
                         .contentType(APPLICATION_JSON)
                         .content("{\"usuarioId\":10}"))
                 .andExpect(status().isOk())
@@ -67,7 +80,7 @@ class CurtidaControllerTest {
 
     @Test
     void deveRemoverCurtidaDePostagemSemCorpoNaRequisicao() throws Exception {
-        mockMvc.perform(delete("/curtidas/postagens/1/usuarios/10"))
+        mockMvc.perform(delete("/curtidas/postagens/1/usuarios/10").with(JwtTestAuth.user(10L, "ALUNO")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.mensagem").value("Curtida removida."));
 
@@ -76,7 +89,7 @@ class CurtidaControllerTest {
 
     @Test
     void deveRemoverCurtidaDeComentarioSemCorpoNaRequisicao() throws Exception {
-        mockMvc.perform(delete("/curtidas/comentarios/2/usuarios/10"))
+        mockMvc.perform(delete("/curtidas/comentarios/2/usuarios/10").with(JwtTestAuth.user(10L, "ALUNO")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.mensagem").value("Curtida removida."));
 

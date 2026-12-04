@@ -10,12 +10,17 @@ import com.ifsc.prosigaa.model.Comentario;
 import com.ifsc.prosigaa.model.Postagem;
 import com.ifsc.prosigaa.service.ComentarioService;
 import com.ifsc.prosigaa.service.PostagemService;
+import com.ifsc.prosigaa.security.JwtService;
+import com.ifsc.prosigaa.config.SecurityConfig;
+import com.ifsc.prosigaa.security.JwtAuthenticationFilter;
+import com.ifsc.prosigaa.service.UsuarioService;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.context.annotation.Import;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.mock.web.MockMultipartFile;
 
@@ -34,6 +39,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 @WebMvcTest(PostagemController.class)
+@Import({SecurityConfig.class, JwtAuthenticationFilter.class})
 class PostagemControllerTest {
 
     @Autowired
@@ -47,6 +53,12 @@ class PostagemControllerTest {
 
     @MockitoBean
     private ComentarioService comentarioService;
+
+    @MockitoBean
+    private JwtService jwtService;
+
+    @MockitoBean
+    private UsuarioService usuarioService;
 
     @Test
     void deveListarPostagens() throws Exception {
@@ -74,7 +86,7 @@ class PostagemControllerTest {
 
         when(postagemService.cadastrar(any(CadastroPostagemDTO.class))).thenReturn(dtoRetornoMock);
 
-        mockMvc.perform(post("/postagens")
+        mockMvc.perform(post("/postagens").with(JwtTestAuth.user(1L, "ALUNO"))
         .contentType(MediaType.APPLICATION_JSON)
         .content(objectMapper.writeValueAsString(dto)))
         .andExpect(status().isCreated());
@@ -88,7 +100,7 @@ class PostagemControllerTest {
         PostagemDTO dtoRetornoMock = Mockito.mock(PostagemDTO.class);
         when(postagemService.cadastrar(any(CadastroPostagemDTO.class))).thenReturn(dtoRetornoMock);
 
-        mockMvc.perform(post("/postagens")
+        mockMvc.perform(post("/postagens").with(JwtTestAuth.user(1L, "ALUNO"))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(dto)))
                 .andExpect(status().isCreated());
@@ -115,7 +127,7 @@ class PostagemControllerTest {
         );
 
         mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
-                        .multipart("/postagens").file(dados).file(arquivo))
+                        .multipart("/postagens").file(dados).file(arquivo).with(JwtTestAuth.user(1L, "ALUNO")))
                 .andExpect(status().isCreated());
 
         verify(postagemService).cadastrar(any(CadastroPostagemDTO.class), any());
@@ -131,7 +143,7 @@ class PostagemControllerTest {
         when(comentarioService.cadastrar(eq(1L), any(CadastroComentarioDTO.class))).thenReturn(comentarioMock);
         when(postagemService.buscarDTO(1L)).thenReturn(dtoRetornoMock);
 
-        mockMvc.perform(post("/postagens/1/comentarios")
+        mockMvc.perform(post("/postagens/1/comentarios").with(JwtTestAuth.user(1L, "ALUNO"))
         .contentType(MediaType.APPLICATION_JSON)
         .content(objectMapper.writeValueAsString(dto)))
         .andExpect(status().isCreated());
@@ -150,7 +162,7 @@ class PostagemControllerTest {
 
     @Test
     void deveRetornarBadRequestQuandoCorpoDaPostagemForInvalido() throws Exception {
-        mockMvc.perform(post("/postagens")
+        mockMvc.perform(post("/postagens").with(JwtTestAuth.user(1L, "ALUNO"))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{"))
                 .andExpect(status().isBadRequest())
@@ -160,14 +172,14 @@ class PostagemControllerTest {
 
     @Test
     void deveExcluirPostagemSemConteudoNaResposta() throws Exception {
-        mockMvc.perform(delete("/postagens/1?usuarioId=1"))
+        mockMvc.perform(delete("/postagens/1?usuarioId=1").with(JwtTestAuth.user(1L, "ALUNO")))
                 .andExpect(status().isNoContent())
                 .andExpect(content().string(""));
     }
 
     @Test
     void deveExcluirComentarioSemConteudoNaResposta() throws Exception {
-        mockMvc.perform(delete("/postagens/comentarios/2?usuarioId=1"))
+        mockMvc.perform(delete("/postagens/comentarios/2?usuarioId=1").with(JwtTestAuth.user(1L, "ALUNO")))
                 .andExpect(status().isNoContent())
                 .andExpect(content().string(""));
     }

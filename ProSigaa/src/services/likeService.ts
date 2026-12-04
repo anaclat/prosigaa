@@ -1,4 +1,4 @@
-import { API_URL, readApiError } from './api'
+import { API_URL, authenticatedFetch, readApiError } from './api'
 
 async function sendLike(
   target: 'postagens' | 'comentarios',
@@ -18,7 +18,7 @@ async function sendLike(
     ? `${API_URL}/curtidas/${target}/${numericContentId}/usuarios/${userId}`
     : `${API_URL}/curtidas/${target}/${numericContentId}`
 
-  const response = await fetch(url, method === 'POST'
+  const response = await authenticatedFetch(url, method === 'POST'
     ? {
         method,
         headers: { 'Content-Type': 'application/json' },
@@ -51,7 +51,7 @@ export async function getLikedPostIds(userId: number): Promise<string[]> {
     throw new Error('Sua sessão expirou. Entre novamente para ver suas curtidas.')
   }
 
-  const response = await fetch(`${API_URL}/curtidas/postagens?usuarioId=${encodeURIComponent(String(userId))}`)
+  const response = await authenticatedFetch(`${API_URL}/curtidas/postagens?usuarioId=${encodeURIComponent(String(userId))}`)
   if (!response.ok) {
     throw new Error(await readApiError(response, 'Não foi possível carregar suas postagens curtidas.'))
   }

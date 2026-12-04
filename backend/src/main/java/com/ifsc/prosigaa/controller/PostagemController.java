@@ -16,6 +16,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import com.ifsc.prosigaa.security.JwtPrincipal;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -61,14 +63,15 @@ public class PostagemController {
     @PostMapping(consumes = MediaType.APPLICATION_JSON_VALUE)
     @ResponseStatus(HttpStatus.CREATED)
     // POST cria uma postagem; repetir a mesma requisição pode gerar outra postagem.
-    // O corpo traz autor e relações necessárias, já que o servidor não usa sessão de usuário.
+    // O servidor obtém o autor do JWT e usa o corpo para o conteúdo e as relações acadêmicas.
     @Operation(summary = "Criar postagem", description = "Publica conteúdo associado a um usuário, fase e matéria.")
     @ApiResponse(responseCode = "201", description = "Postagem criada")
     @ApiResponse(responseCode = "400", description = "Dados inválidos", content = @Content(schema = @Schema(implementation = ApiErrorDTO.class)))
     @ApiResponse(responseCode = "404", description = "Usuário, fase ou matéria não encontrado", content = @Content(schema = @Schema(implementation = ApiErrorDTO.class)))
     @ApiResponse(responseCode = "500", description = "Erro interno", content = @Content(schema = @Schema(implementation = ApiErrorDTO.class)))
-    public PostagemDTO cadastrar(@RequestBody CadastroPostagemDTO dto) {
-        return postagemService.cadastrar(dto);
+    public PostagemDTO cadastrar(@RequestBody CadastroPostagemDTO dto,
+                                 @AuthenticationPrincipal JwtPrincipal principal) {
+        return postagemService.cadastrar(comUsuarioAutenticado(dto, principal));
     }
 
     @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
@@ -78,8 +81,9 @@ public class PostagemController {
     @ApiResponse(responseCode = "400", description = "Dados ou arquivos inválidos", content = @Content(schema = @Schema(implementation = ApiErrorDTO.class)))
     public PostagemDTO cadastrarComAnexos(
             @RequestPart("dados") CadastroPostagemDTO dto,
-            @RequestPart(value = "arquivos", required = false) List<MultipartFile> arquivos) {
-        return postagemService.cadastrar(dto, arquivos);
+            @RequestPart(value = "arquivos", required = false) List<MultipartFile> arquivos,
+            @AuthenticationPrincipal JwtPrincipal principal) {
+        return postagemService.cadastrar(comUsuarioAutenticado(dto, principal), arquivos);
     }
 
     @GetMapping("/anexos/{id}")
@@ -110,8 +114,9 @@ public class PostagemController {
     @ApiResponse(responseCode = "400", description = "Dados inválidos", content = @Content(schema = @Schema(implementation = ApiErrorDTO.class)))
     @ApiResponse(responseCode = "404", description = "Postagem ou usuário não encontrado", content = @Content(schema = @Schema(implementation = ApiErrorDTO.class)))
     @ApiResponse(responseCode = "500", description = "Erro interno", content = @Content(schema = @Schema(implementation = ApiErrorDTO.class)))
-    public PostagemDTO comentar(@PathVariable Long id, @RequestBody CadastroComentarioDTO dto) {
-        comentarioService.cadastrar(id, dto);
+    public PostagemDTO comentar(@PathVariable Long id, @RequestBody CadastroComentarioDTO dto,
+                                @AuthenticationPrincipal JwtPrincipal principal) {
+        comentarioService.cadastrar(id, new CadastroComentarioDTO(dto.conteudo(), principal.userId()));
         return postagemService.buscarDTO(id);
     }
 
@@ -124,8 +129,9 @@ public class PostagemController {
     @ApiResponse(responseCode = "400", description = "Identificador inválido", content = @Content(schema = @Schema(implementation = ApiErrorDTO.class)))
     @ApiResponse(responseCode = "404", description = "Postagem não encontrada", content = @Content(schema = @Schema(implementation = ApiErrorDTO.class)))
     @ApiResponse(responseCode = "500", description = "Erro interno", content = @Content(schema = @Schema(implementation = ApiErrorDTO.class)))
-    public void excluir(@PathVariable Long id, @RequestParam Long usuarioId) {
-        postagemService.excluir(id, usuarioId);
+    public void excluir(@PathVariable Long id, @RequestParam(required = false) Long usuarioId,
+                        @AuthenticationPrincipal JwtPrincipal principal) {
+        postagemService.excluir(id, principal.userId());
     }
 
     @DeleteMapping("/comentarios/{comentarioId}")
@@ -137,7 +143,13 @@ public class PostagemController {
     @ApiResponse(responseCode = "400", description = "Identificador inválido", content = @Content(schema = @Schema(implementation = ApiErrorDTO.class)))
     @ApiResponse(responseCode = "404", description = "Comentário não encontrado", content = @Content(schema = @Schema(implementation = ApiErrorDTO.class)))
     @ApiResponse(responseCode = "500", description = "Erro interno", content = @Content(schema = @Schema(implementation = ApiErrorDTO.class)))
-    public void excluirComentario(@PathVariable Long comentarioId, @RequestParam Long usuarioId) {
-        comentarioService.excluir(comentarioId, usuarioId);
+    public void excluirComentario(@PathVariable Long comentarioId, @RequestParam(required = false) Long usuarioId,
+                                  @AuthenticationPrincipal JwtPrincipal principal) {
+        comentarioService.excluir(comentarioId, principal.userId());
+    }
+
+    private CadastroPostagemDTO comUsuarioAutenticado(CadastroPostagemDTO dto, JwtPrincipal principal) {
+        return new CadastroPostagemDTO(dto.titulo(), dto.conteudo(), dto.urlImagem(), dto.tipo(),
+                principal.userId(), dto.faseId(), dto.materiaId(), dto.anonima());
     }
 }

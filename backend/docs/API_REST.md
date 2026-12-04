@@ -31,6 +31,8 @@ O Swagger documenta os códigos de sucesso e erro e associa as respostas de erro
 | POST | `/usuarios` | Cadastrar usuário | 201 |
 | GET | `/usuarios` | Listar dados públicos dos usuários | 200 |
 | POST | `/usuarios/login` | Autenticar usuário | 200 |
+| POST | `/usuario/cadastro` | Cadastrar usuário como aluno | 201 |
+| GET | `/usuario/eu` | Obter o usuário do Bearer token | 200 |
 | GET | `/fases` | Listar fases e matérias | 200 |
 | POST | `/fases` | Cadastrar fase | 201 |
 | GET | `/materias?faseId={id}` | Listar/filtrar matérias | 200 |
@@ -48,6 +50,8 @@ O Swagger documenta os códigos de sucesso e erro e associa as respostas de erro
 | DELETE | `/curtidas/postagens/{postagemId}` | Remover curtida da postagem | 200 |
 | POST | `/curtidas/comentarios/{comentarioId}` | Curtir comentário | 201 |
 | DELETE | `/curtidas/comentarios/{comentarioId}` | Remover curtida do comentário | 200 |
+| GET / POST / PUT / DELETE | `/grupos` e `/grupos/{id}` | Gerenciar grupos e membros (ADMIN) |
+| GET | `/auditoria?usuario={texto}&endpoint={texto}&status={codigo}` | Consultar acessos (ADMIN) |
 
 ## Exemplos de payload
 
@@ -69,6 +73,14 @@ Senha mínima de oito caracteres. A resposta não inclui senha nem hash.
 ```json
 { "email": "maria@ifsc.edu.br", "senha": "SenhaSegura123" }
 ```
+
+O resultado contém os campos públicos do usuário e `token` (JWT) e `role` (por exemplo, `ROLE_ALUNO`). Envie o token nas chamadas protegidas:
+
+```http
+Authorization: Bearer <token>
+```
+
+O cadastro sempre atribui `ALUNO`, mesmo se o campo `tipo` do pedido indicar outro perfil.
 
 ### Publicar anonimamente — `POST /postagens`
 
@@ -124,8 +136,8 @@ O DTO da postagem inclui a lista `anexos`, com nome, tipo, tamanho e URL. A API 
 
 ## Compatibilidade
 
-Não há aliases ativos no backend. Novos clientes devem utilizar exclusivamente as rotas plurais desta documentação: `/usuarios`, `/postagens`, `/fases`, `/materias` e `/curtidas`. O antigo formato de curtida com `usuarioId` na query string não é mantido: envie o identificador no corpo JSON.
+As rotas existentes no plural continuam disponíveis; login/cadastro também aceitam os caminhos singulares `/usuario/login` e `/usuario/cadastro`. Nas operações autenticadas, a identidade do JWT é usada como autor, sem confiar no `usuarioId` recebido no corpo ou na URL.
 
 ## Segurança e limitações
 
-A senha é armazenada com BCrypt. O endpoint de listagem retorna apenas `UsuarioDTO` público. O protótipo ainda não possui JWT/sessão persistente nem autorização por papel; por isso, os identificadores de usuário no corpo representam uma simplificação didática, não uma autenticação segura para produção. A listagem de usuários deve ser protegida por autenticação e autorização antes de implantação pública.
+A senha é armazenada com BCrypt. A autorização pública limita-se ao cadastro/login, OAuth, Swagger e consultas GET de postagem, fase e matéria. Criação/edição/exclusão de fase e matéria exige `PROFESSOR` ou `ADMIN`; `/grupos/**` e `/auditoria/**` exigem `ADMIN`; as demais operações exigem autenticação. Configure `JWT_SECRET` (mínimo 32 bytes) em produção e nunca registre nem compartilhe tokens.

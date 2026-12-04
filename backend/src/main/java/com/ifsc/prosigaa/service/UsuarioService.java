@@ -4,6 +4,7 @@ import com.ifsc.prosigaa.dto.UsuarioDTO;
 import com.ifsc.prosigaa.enums.TipoUsuario;
 import com.ifsc.prosigaa.model.Usuario;
 import com.ifsc.prosigaa.repository.UsuarioRepository;
+import com.ifsc.prosigaa.security.JwtService;
 import org.springframework.stereotype.Service;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import com.ifsc.prosigaa.exception.ResourceNotFoundException;
@@ -16,10 +17,12 @@ import java.util.Locale;
 public class UsuarioService {
     private final UsuarioRepository usuarioRepository;
     private final PasswordEncoder passwordEncoder;
+    private final JwtService jwtService;
 
-    public UsuarioService(UsuarioRepository usuarioRepository, PasswordEncoder passwordEncoder) {
+    public UsuarioService(UsuarioRepository usuarioRepository, PasswordEncoder passwordEncoder, JwtService jwtService) {
         this.usuarioRepository = usuarioRepository;
         this.passwordEncoder = passwordEncoder;
+        this.jwtService = jwtService;
     }
 
     public UsuarioDTO cadastrar(String nome, String email, String senha, TipoUsuario tipo) {
@@ -29,9 +32,8 @@ public class UsuarioService {
             throw new ConflictException("E-mail já cadastrado.");
         }
 
-        if (tipo == null) {
-            tipo = TipoUsuario.ALUNO;
-        }
+        // Perfil privilegiado nunca pode ser concedido por cadastro público.
+        tipo = TipoUsuario.ALUNO;
 
         Usuario usuario = usuarioRepository.save(new Usuario(nome, email, passwordEncoder.encode(validarSenha(senha)), tipo));
         return toDTO(usuario);
@@ -48,7 +50,7 @@ public class UsuarioService {
             usuario.atualizarSenhaHash(passwordEncoder.encode(senha));
             usuarioRepository.save(usuario);
         }
-        return toDTO(usuario);
+        return toDTOComToken(usuario);
     }
 
     /** Resolve a conta local para uma identidade Google previamente validada. */
@@ -63,11 +65,15 @@ public class UsuarioService {
                         TipoUsuario.ALUNO
                 ))
         );
-        return toDTO(usuario);
+        return toDTOComToken(usuario);
     }
 
     public Usuario buscar(Long id) {
         return usuarioRepository.findById(id).orElseThrow(() -> new ResourceNotFoundException("Usuário não encontrado."));
+    }
+
+    public UsuarioDTO buscarDTO(Long id) {
+        return toDTO(buscar(id));
     }
 
     public List<com.ifsc.prosigaa.dto.UsuarioResumoDTO> listar() {
@@ -90,5 +96,10 @@ public class UsuarioService {
 
     private UsuarioDTO toDTO(Usuario u) {
         return new UsuarioDTO(u.getId(), u.getNome(), u.getEmail(), u.getTipo());
+    }
+
+    private UsuarioDTO toDTOComToken(Usuario u) {
+        return new UsuarioDTO(u.getId(), u.getNome(), u.getEmail(), u.getTipo(),
+                jwtService.gerarToken(u), "ROLE_" + u.getTipo().name());
     }
 }

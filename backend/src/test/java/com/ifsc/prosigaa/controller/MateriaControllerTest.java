@@ -4,12 +4,17 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ifsc.prosigaa.dto.CadastroMateriaDTO;
 import com.ifsc.prosigaa.model.Materia;
 import com.ifsc.prosigaa.service.MateriaService;
+import com.ifsc.prosigaa.security.JwtService;
+import com.ifsc.prosigaa.config.SecurityConfig;
+import com.ifsc.prosigaa.security.JwtAuthenticationFilter;
+import com.ifsc.prosigaa.service.UsuarioService;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.context.annotation.Import;
 import org.springframework.test.web.servlet.MockMvc;
 
 import java.util.List;
@@ -21,6 +26,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @WebMvcTest(MateriaController.class)
+@Import({SecurityConfig.class, JwtAuthenticationFilter.class})
 class MateriaControllerTest {
 
     @Autowired
@@ -31,6 +37,12 @@ class MateriaControllerTest {
 
     @MockitoBean
     private MateriaService materiaService;
+
+    @MockitoBean
+    private JwtService jwtService;
+
+    @MockitoBean
+    private UsuarioService usuarioService;
 
     @Test
     void deveListarMateriasComParametroOpcional() throws Exception {
@@ -52,7 +64,7 @@ class MateriaControllerTest {
 
         when(materiaService.cadastrar("Matemática", "MAT101", 1L)).thenReturn(materiaMock);
 
-        mockMvc.perform(post("/materias")
+        mockMvc.perform(post("/materias").with(org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user("professor").roles("PROFESSOR"))
         .contentType(MediaType.APPLICATION_JSON)
         .content(objectMapper.writeValueAsString(dto)))
         .andExpect(status().isCreated())

@@ -27,8 +27,8 @@ export function AuthPage({ initialMode = 'login' }: { initialMode?: AuthMode }) 
     setIsSubmitting(true)
     setErrorMessage('')
     try {
-      const endpoint = mode === 'login' ? '/usuarios/login' : '/usuarios'
-      const response = await fetch(`${API_URL}${endpoint}`, {
+      const endpoint = mode === 'login' ? '/usuario/login' : '/usuario/cadastro'
+      let response = await fetch(`${API_URL}${endpoint}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
@@ -37,10 +37,23 @@ export function AuthPage({ initialMode = 'login' }: { initialMode?: AuthMode }) 
         throw new Error(await readApiError(response, 'Não foi possível entrar. Verifique seu e-mail e sua senha.'))
       }
 
-      const user = await response.json() as { id?: number; nome?: string }
+      if (mode === 'register') {
+        response = await fetch(`${API_URL}/usuario/login`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email: payload.email, senha: payload.senha }),
+        })
+        if (!response.ok) {
+          throw new Error(await readApiError(response, 'Conta criada, mas não foi possível iniciar a sessão.'))
+        }
+      }
+
+      const user = await response.json() as { id?: number; nome?: string; token?: string }
       if (!user.id) throw new Error('A resposta do servidor não incluiu o identificador do usuário.')
+      if (!user.token) throw new Error('A resposta do servidor não incluiu o token de autenticação.')
 
       window.localStorage.setItem('usuarioId', String(user.id))
+      window.localStorage.setItem('accessToken', user.token)
       if (user.nome) window.localStorage.setItem('usuarioNome', user.nome)
       navigate('/feed', { replace: true })
     } catch (error) {

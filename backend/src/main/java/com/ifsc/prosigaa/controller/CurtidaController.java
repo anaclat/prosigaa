@@ -10,6 +10,8 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import com.ifsc.prosigaa.security.JwtPrincipal;
 
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -30,21 +32,23 @@ public class CurtidaController {
     @Operation(summary = "Listar postagens curtidas", description = "Retorna os identificadores das postagens curtidas pelo usuário.")
     @ApiResponse(responseCode = "200", description = "Identificadores encontrados")
     @ApiResponse(responseCode = "404", description = "Usuário não encontrado", content = @Content(schema = @Schema(implementation = ApiErrorDTO.class)))
-    public List<Long> listarPostagensCurtidas(@RequestParam Long usuarioId) {
-        return service.listarPostagensCurtidas(usuarioId);
+    public List<Long> listarPostagensCurtidas(@RequestParam(required = false) Long usuarioId,
+                                              @AuthenticationPrincipal JwtPrincipal principal) {
+        return service.listarPostagensCurtidas(principal.userId());
     }
 
     @PostMapping("/postagens/{postagemId}")
     @ResponseStatus(HttpStatus.CREATED)
     // POST registra a relação de curtida. Repetir POST não é garantido idempotente pelo HTTP;
     // a regra de duplicidade, se necessária, pertence ao serviço/domínio. 201 confirma criação.
-    @Operation(summary = "Curtir postagem", description = "O usuário autor da ação é informado no corpo JSON.")
+    @Operation(summary = "Curtir postagem", description = "O usuário autor da ação é identificado pelo JWT.")
     @ApiResponse(responseCode = "201", description = "Curtida registrada")
     @ApiResponse(responseCode = "400", description = "Dados inválidos", content = @Content(schema = @Schema(implementation = ApiErrorDTO.class)))
     @ApiResponse(responseCode = "404", description = "Postagem ou usuário inexistente", content = @Content(schema = @Schema(implementation = ApiErrorDTO.class)))
     @ApiResponse(responseCode = "500", description = "Erro interno", content = @Content(schema = @Schema(implementation = ApiErrorDTO.class)))
-    public Map<String, String> curtirPostagem(@PathVariable Long postagemId, @RequestBody CurtidaDTO dto) {
-        service.curtirPostagem(postagemId, dto.usuarioId());
+    public Map<String, String> curtirPostagem(@PathVariable Long postagemId, @RequestBody(required = false) CurtidaDTO dto,
+                                               @AuthenticationPrincipal JwtPrincipal principal) {
+        service.curtirPostagem(postagemId, principal.userId());
         Map<String, String> resposta = new LinkedHashMap<>();
         resposta.put("mensagem", "Postagem curtida.");
         return resposta;
@@ -53,13 +57,14 @@ public class CurtidaController {
     @PostMapping("/comentarios/{comentarioId}")
     @ResponseStatus(HttpStatus.CREATED)
     // Mesmo padrão para curtida de comentário: POST cria uma relação e pode alterar o estado.
-    @Operation(summary = "Curtir comentário", description = "Registra uma curtida do usuário indicado no corpo JSON.")
+    @Operation(summary = "Curtir comentário", description = "Registra uma curtida do usuário autenticado.")
     @ApiResponse(responseCode = "201", description = "Curtida registrada")
     @ApiResponse(responseCode = "400", description = "Dados inválidos", content = @Content(schema = @Schema(implementation = ApiErrorDTO.class)))
     @ApiResponse(responseCode = "404", description = "Comentário ou usuário inexistente", content = @Content(schema = @Schema(implementation = ApiErrorDTO.class)))
     @ApiResponse(responseCode = "500", description = "Erro interno", content = @Content(schema = @Schema(implementation = ApiErrorDTO.class)))
-    public Map<String, String> curtirComentario(@PathVariable Long comentarioId, @RequestBody CurtidaDTO dto) {
-        service.curtirComentario(comentarioId, dto.usuarioId());
+    public Map<String, String> curtirComentario(@PathVariable Long comentarioId, @RequestBody(required = false) CurtidaDTO dto,
+                                                 @AuthenticationPrincipal JwtPrincipal principal) {
+        service.curtirComentario(comentarioId, principal.userId());
         Map<String, String> resposta = new LinkedHashMap<>();
         resposta.put("mensagem", "Comentário curtido.");
         return resposta;
@@ -73,8 +78,9 @@ public class CurtidaController {
     @ApiResponse(responseCode = "400", description = "Dados inválidos", content = @Content(schema = @Schema(implementation = ApiErrorDTO.class)))
     @ApiResponse(responseCode = "404", description = "Postagem ou usuário inexistente", content = @Content(schema = @Schema(implementation = ApiErrorDTO.class)))
     @ApiResponse(responseCode = "500", description = "Erro interno", content = @Content(schema = @Schema(implementation = ApiErrorDTO.class)))
-    public Map<String, String> descurtirPostagem(@PathVariable Long postagemId, @RequestBody CurtidaDTO dto) {
-        service.descurtirPostagem(postagemId, dto.usuarioId());
+    public Map<String, String> descurtirPostagem(@PathVariable Long postagemId, @RequestBody(required = false) CurtidaDTO dto,
+                                                  @AuthenticationPrincipal JwtPrincipal principal) {
+        service.descurtirPostagem(postagemId, principal.userId());
         Map<String, String> resposta = new LinkedHashMap<>();
         resposta.put("mensagem", "Curtida removida.");
         return resposta;
@@ -87,8 +93,9 @@ public class CurtidaController {
     @ApiResponse(responseCode = "400", description = "Dados inválidos", content = @Content(schema = @Schema(implementation = ApiErrorDTO.class)))
     @ApiResponse(responseCode = "404", description = "Comentário ou usuário inexistente", content = @Content(schema = @Schema(implementation = ApiErrorDTO.class)))
     @ApiResponse(responseCode = "500", description = "Erro interno", content = @Content(schema = @Schema(implementation = ApiErrorDTO.class)))
-    public Map<String, String> descurtirComentario(@PathVariable Long comentarioId, @RequestBody CurtidaDTO dto) {
-        service.descurtirComentario(comentarioId, dto.usuarioId());
+    public Map<String, String> descurtirComentario(@PathVariable Long comentarioId, @RequestBody(required = false) CurtidaDTO dto,
+                                                    @AuthenticationPrincipal JwtPrincipal principal) {
+        service.descurtirComentario(comentarioId, principal.userId());
         Map<String, String> resposta = new LinkedHashMap<>();
         resposta.put("mensagem", "Curtida removida.");
         return resposta;
@@ -103,9 +110,10 @@ public class CurtidaController {
     @ApiResponse(responseCode = "500", description = "Erro interno", content = @Content(schema = @Schema(implementation = ApiErrorDTO.class)))
     public Map<String, String> descurtirPostagem(
             @PathVariable Long postagemId,
-            @PathVariable Long usuarioId
+            @PathVariable Long usuarioId,
+            @AuthenticationPrincipal JwtPrincipal principal
     ) {
-        service.descurtirPostagem(postagemId, usuarioId);
+        service.descurtirPostagem(postagemId, principal.userId());
         Map<String, String> resposta = new LinkedHashMap<>();
         resposta.put("mensagem", "Curtida removida.");
         return resposta;
@@ -120,9 +128,10 @@ public class CurtidaController {
     @ApiResponse(responseCode = "500", description = "Erro interno", content = @Content(schema = @Schema(implementation = ApiErrorDTO.class)))
     public Map<String, String> descurtirComentario(
             @PathVariable Long comentarioId,
-            @PathVariable Long usuarioId
+            @PathVariable Long usuarioId,
+            @AuthenticationPrincipal JwtPrincipal principal
     ) {
-        service.descurtirComentario(comentarioId, usuarioId);
+        service.descurtirComentario(comentarioId, principal.userId());
         Map<String, String> resposta = new LinkedHashMap<>();
         resposta.put("mensagem", "Curtida removida.");
         return resposta;

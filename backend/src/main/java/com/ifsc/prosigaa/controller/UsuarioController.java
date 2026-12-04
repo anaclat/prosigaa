@@ -2,6 +2,7 @@ package com.ifsc.prosigaa.controller;
 
 import com.ifsc.prosigaa.dto.*;
 import com.ifsc.prosigaa.service.UsuarioService;
+import com.ifsc.prosigaa.security.JwtPrincipal;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.Operation;
@@ -9,11 +10,12 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 
 import java.util.List;
 
 @RestController
-@RequestMapping("/usuarios")
+@RequestMapping({"/usuarios", "/usuario"})
 @Tag(name = "Usuários", description = "Cadastro e autenticação de usuários")
 // Este controller expõe leitura e criação (parte de CRUD) e a ação de login; não há update/delete.
 public class UsuarioController {
@@ -33,7 +35,7 @@ public class UsuarioController {
         return usuarioService.listar();
     }
 
-    @PostMapping
+    @PostMapping({"", "/cadastro"})
     @ResponseStatus(HttpStatus.CREATED)
     // POST cadastra uma nova conta, portanto não oferece idempotência automática.
     // O 201 confirma a criação; 409 representa e-mail já existente.
@@ -48,13 +50,16 @@ public class UsuarioController {
 
     @PostMapping("/login")
     // POST envia credenciais no corpo, evitando colocá-las na URL; repetição não cria recurso.
-    // Este protótipo retorna o usuário, mas não cria sessão nem token: chamadas futuras não herdam o login.
-    // Statelessness não substitui autenticação: confiar em usuarioId enviado pelo cliente não prova identidade.
     @Operation(summary = "Autenticar usuário", description = "Valida e-mail e senha e retorna dados públicos.")
     @ApiResponse(responseCode = "200", description = "Autenticação realizada")
     @ApiResponse(responseCode = "400", description = "Credenciais inválidas", content = @Content(schema = @Schema(implementation = ApiErrorDTO.class)))
     @ApiResponse(responseCode = "500", description = "Erro interno", content = @Content(schema = @Schema(implementation = ApiErrorDTO.class)))
     public UsuarioDTO login(@RequestBody LoginDTO dto) {
         return usuarioService.login(dto.email(), dto.senha());
+    }
+
+    @GetMapping("/eu")
+    public UsuarioDTO eu(@AuthenticationPrincipal JwtPrincipal principal) {
+        return usuarioService.buscarDTO(principal.userId());
     }
 }
