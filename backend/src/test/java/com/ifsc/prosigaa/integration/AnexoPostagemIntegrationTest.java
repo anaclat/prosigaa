@@ -3,9 +3,11 @@ package com.ifsc.prosigaa.integration;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ifsc.prosigaa.controller.JwtTestAuth;
 import com.ifsc.prosigaa.dto.CadastroPostagemDTO;
+import com.ifsc.prosigaa.enums.StatusProcessamentoAnexos;
 import com.ifsc.prosigaa.enums.TipoPostagem;
 import com.ifsc.prosigaa.repository.FaseRepository;
 import com.ifsc.prosigaa.repository.MateriaRepository;
+import com.ifsc.prosigaa.repository.PostagemRepository;
 import com.ifsc.prosigaa.repository.UsuarioRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -18,7 +20,9 @@ import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 
 import java.nio.file.Path;
+import java.time.Duration;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.hamcrest.Matchers.containsString;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
@@ -55,6 +59,9 @@ class AnexoPostagemIntegrationTest {
     @Autowired
     private MateriaRepository materiaRepository;
 
+    @Autowired
+    private PostagemRepository postagemRepository;
+
     @Test
     void devePersistirEDisponibilizarArquivoAnexado() throws Exception {
         var usuario = usuarioRepository.findByEmail("aluno@ifsc.edu.br").orElseThrow();
@@ -74,11 +81,30 @@ class AnexoPostagemIntegrationTest {
 
         var resposta = mockMvc.perform(multipart("/postagens").file(dados).file(arquivo)
                         .with(JwtTestAuth.user(usuario.getId(), "ALUNO")))
-                .andExpect(status().isCreated())
+                .andExpect(status().isAccepted())
+                .andExpect(jsonPath("$.statusAnexos").value("PENDENTE"))
+                .andReturn();
+        long postagemId = objectMapper.readTree(resposta.getResponse().getContentAsByteArray())
+                .path("id").asLong();
+
+        long deadline = System.nanoTime() + Duration.ofSeconds(5).toNanos();
+        StatusProcessamentoAnexos statusAnexos;
+        do {
+            statusAnexos = postagemRepository.findById(postagemId).orElseThrow().getStatusAnexos();
+            if (statusAnexos == StatusProcessamentoAnexos.CONCLUIDO
+                    || statusAnexos == StatusProcessamentoAnexos.FALHOU) {
+                break;
+            }
+            Thread.sleep(25);
+        } while (System.nanoTime() < deadline);
+        assertEquals(StatusProcessamentoAnexos.CONCLUIDO, statusAnexos);
+
+        var postagem = mockMvc.perform(get("/postagens/{id}", postagemId))
+                .andExpect(status().isOk())
                 .andExpect(jsonPath("$.anexos[0].nome").value("resumo.pdf"))
                 .andExpect(jsonPath("$.anexos[0].tipoConteudo").value("application/pdf"))
                 .andReturn();
-        long anexoId = objectMapper.readTree(resposta.getResponse().getContentAsByteArray())
+        long anexoId = objectMapper.readTree(postagem.getResponse().getContentAsByteArray())
                 .path("anexos").get(0).path("id").asLong();
 
         mockMvc.perform(get("/postagens/anexos/{id}", anexoId))

@@ -75,15 +75,19 @@ public class PostagemController {
     }
 
     @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    @ResponseStatus(HttpStatus.CREATED)
     @Operation(summary = "Criar postagem com anexos", description = "Aceita até 5 arquivos PDF, PNG ou JPG, com até 10 MB por arquivo.")
     @ApiResponse(responseCode = "201", description = "Postagem criada")
+    @ApiResponse(responseCode = "202", description = "Postagem criada; anexos em processamento")
     @ApiResponse(responseCode = "400", description = "Dados ou arquivos inválidos", content = @Content(schema = @Schema(implementation = ApiErrorDTO.class)))
-    public PostagemDTO cadastrarComAnexos(
+    public ResponseEntity<PostagemDTO> cadastrarComAnexos(
             @RequestPart("dados") CadastroPostagemDTO dto,
             @RequestPart(value = "arquivos", required = false) List<MultipartFile> arquivos,
             @AuthenticationPrincipal JwtPrincipal principal) {
-        return postagemService.cadastrar(comUsuarioAutenticado(dto, principal), arquivos);
+        PostagemDTO postagem = postagemService.cadastrar(comUsuarioAutenticado(dto, principal), arquivos);
+        if (arquivos != null && !arquivos.isEmpty()) {
+            return ResponseEntity.accepted().body(postagem);
+        }
+        return ResponseEntity.status(HttpStatus.CREATED).body(postagem);
     }
 
     @GetMapping("/anexos/{id}")

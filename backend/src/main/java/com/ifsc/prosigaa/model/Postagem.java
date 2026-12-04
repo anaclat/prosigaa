@@ -1,6 +1,7 @@
 package com.ifsc.prosigaa.model;
 
 import com.ifsc.prosigaa.enums.TipoPostagem;
+import com.ifsc.prosigaa.enums.StatusProcessamentoAnexos;
 import jakarta.persistence.*;
 import org.hibernate.annotations.BatchSize;
 
@@ -25,6 +26,9 @@ public class Postagem {
 
     @Enumerated(EnumType.STRING)
     private TipoPostagem tipo;
+
+    @Enumerated(EnumType.STRING)
+    private StatusProcessamentoAnexos statusAnexos;
 
     private LocalDateTime criadoEm;
 
@@ -64,6 +68,7 @@ public class Postagem {
         this.urlImagem = urlImagem;
         this.anonima = Boolean.TRUE.equals(anonima);
         this.tipo = tipo;
+        this.statusAnexos = StatusProcessamentoAnexos.SEM_ANEXOS;
         this.usuario = usuario;
         this.fase = fase;
         this.materia = materia;
@@ -92,6 +97,26 @@ public class Postagem {
 
     public TipoPostagem getTipo() {
         return tipo;
+    }
+
+    public StatusProcessamentoAnexos getStatusAnexos() {
+        return statusAnexos == null ? StatusProcessamentoAnexos.SEM_ANEXOS : statusAnexos;
+    }
+
+    public void marcarAnexosPendentes() {
+        statusAnexos = StatusProcessamentoAnexos.PENDENTE;
+    }
+
+    public void marcarAnexosEmProcessamento() {
+        statusAnexos = StatusProcessamentoAnexos.PROCESSANDO;
+    }
+
+    public void marcarAnexosConcluidos() {
+        statusAnexos = StatusProcessamentoAnexos.CONCLUIDO;
+    }
+
+    public void marcarFalhaNoProcessamentoDeAnexos() {
+        statusAnexos = StatusProcessamentoAnexos.FALHOU;
     }
 
     public LocalDateTime getCriadoEm() {

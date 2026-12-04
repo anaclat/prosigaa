@@ -128,7 +128,7 @@ class PostagemControllerTest {
 
         mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
                         .multipart("/postagens").file(dados).file(arquivo).with(JwtTestAuth.user(1L, "ALUNO")))
-                .andExpect(status().isCreated());
+                .andExpect(status().isAccepted());
 
         verify(postagemService).cadastrar(any(CadastroPostagemDTO.class), any());
     }

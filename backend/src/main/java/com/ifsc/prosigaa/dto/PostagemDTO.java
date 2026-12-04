@@ -3,6 +3,7 @@ package com.ifsc.prosigaa.dto;
 import io.swagger.v3.oas.annotations.media.Schema;
 
 import com.ifsc.prosigaa.enums.TipoPostagem;
+import com.ifsc.prosigaa.enums.StatusProcessamentoAnexos;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -23,6 +24,7 @@ public record PostagemDTO(
         List<ComentarioDTO> comentarios,
         int curtidas,
         boolean anonima,
-        List<AnexoPostagemDTO> anexos
+        List<AnexoPostagemDTO> anexos,
+        StatusProcessamentoAnexos statusAnexos
 ) {
 }
