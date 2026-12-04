@@ -141,3 +141,9 @@ As rotas existentes no plural continuam disponíveis; login/cadastro também ace
 ## Segurança e limitações
 
 A senha é armazenada com BCrypt. A autorização pública limita-se ao cadastro/login, OAuth, Swagger e consultas GET de postagem, fase e matéria. Criação/edição/exclusão de fase e matéria exige `PROFESSOR` ou `ADMIN`; `/grupos/**` e `/auditoria/**` exigem `ADMIN`; as demais operações exigem autenticação. Configure `JWT_SECRET` (mínimo 32 bytes) em produção e nunca registre nem compartilhe tokens.
+
+### Limite de requisições
+
+O backend aplica limites por IP para login/cadastro (`5` requisições por minuto) e leituras GET (`100` por minuto). Escritas POST/PUT/DELETE permitem `30` requisições por minuto, agrupadas pelo ID autenticado ou, sem identidade autenticada, pelo IP. Os valores podem ser ajustados em `app.rate-limit.auth.requests-per-minute`, `app.rate-limit.write.requests-per-minute` e `app.rate-limit.read.requests-per-minute`.
+
+Ao exceder o limite, a API responde `429 Too Many Requests`, com corpo `{"erro":"Limite de requisições excedido"}`, header `X-Rate-Limit-Remaining` e `X-Rate-Limit-Retry-After-Seconds`. Os baldes são mantidos em memória por instância; reiniciar o processo os reinicia e instâncias diferentes não compartilham contadores.
