@@ -17,6 +17,11 @@ const dados = {
   comentario: 'Comentário de validação E2E v1.',
 };
 
+interface Credenciais {
+  email: string;
+  senha: string;
+}
+
 interface FaseApi {
   id: number;
   nome: string;
@@ -33,6 +38,13 @@ interface UsuarioApi {
   id: number;
   email: string;
   tipo: string;
+  token: string;
+  role: string;
+}
+
+interface UsuarioAutenticado {
+  usuario: UsuarioApi;
+  headers: { Authorization: string };
 }
 
 interface ComentarioApi {
@@ -54,7 +66,30 @@ async function lerJson<T>(response: APIResponse): Promise<T> {
   return (await response.json()) as T;
 }
 
-async function obterOuCriarFase(request: APIRequestContext): Promise<FaseApi> {
+async function autenticar(
+  request: APIRequestContext,
+  credenciais: Credenciais,
+  tipoEsperado: 'ADMIN' | 'ALUNO',
+): Promise<UsuarioAutenticado> {
+  const login = await request.post('usuario/login', { data: credenciais });
+  expect(login.status()).toBe(200);
+
+  const usuario = await lerJson<UsuarioApi>(login);
+  expect(usuario.email).toBe(credenciais.email);
+  expect(usuario.tipo).toBe(tipoEsperado);
+  expect(usuario.role).toBe(`ROLE_${tipoEsperado}`);
+  expect(usuario.token).toBeTruthy();
+
+  return {
+    usuario,
+    headers: { Authorization: `Bearer ${usuario.token}` },
+  };
+}
+
+async function obterOuCriarFase(
+  request: APIRequestContext,
+  headers: { Authorization: string },
+): Promise<FaseApi> {
   const consulta = await request.get('fases');
   expect(consulta.status()).toBe(200);
 
@@ -67,7 +102,7 @@ async function obterOuCriarFase(request: APIRequestContext): Promise<FaseApi> {
     return existente;
   }
 
-  const cadastro = await request.post('fases', { data: dados.fase });
+  const cadastro = await request.post('fases', { data: dados.fase, headers });
   expect(cadastro.status()).toBe(201);
   return lerJson<FaseApi>(cadastro);
 }
@@ -75,6 +110,7 @@ async function obterOuCriarFase(request: APIRequestContext): Promise<FaseApi> {
 async function obterOuCriarMateria(
   request: APIRequestContext,
   faseId: number,
+  headers: { Authorization: string },
 ): Promise<MateriaApi> {
   const consulta = await request.get('materias', { params: { faseId } });
   expect(consulta.status()).toBe(200);
@@ -91,15 +127,30 @@ async function obterOuCriarMateria(
 
   const cadastro = await request.post('materias', {
     data: { ...dados.materia, faseId },
+    headers,
   });
   expect(cadastro.status()).toBe(201);
   return lerJson<MateriaApi>(cadastro);
 }
 
 test('cadastra, autentica e interage com uma postagem persistente', async ({ request }) => {
+  const adminEmail = process.env.APP_ADMIN_EMAIL?.trim().toLowerCase();
+  const adminPassword = process.env.APP_ADMIN_PASSWORD;
+  if (!adminEmail || !adminPassword) {
+    throw new Error(
+      'Configure APP_ADMIN_EMAIL e APP_ADMIN_PASSWORD para autenticar o ADMIN provisionado pelo backend.',
+    );
+  }
+
+  const admin = await autenticar(
+    request,
+    { email: adminEmail, senha: adminPassword },
+    'ADMIN',
+  );
+
   // Reutiliza a fase e matéria se o teste já tiver sido executado anteriormente.
-  const fase = await obterOuCriarFase(request);
-  const materia = await obterOuCriarMateria(request, fase.id);
+  const fase = await obterOuCriarFase(request, admin.headers);
+  const materia = await obterOuCriarMateria(request, fase.id, admin.headers);
 
   // Não remove dados no final. Em reexecuções, o cadastro duplicado é seguido de login.
   const cadastroUsuario = await request.post('usuarios', {
@@ -107,25 +158,20 @@ test('cadastra, autentica e interage com uma postagem persistente', async ({ req
   });
   expect([201, 409]).toContain(cadastroUsuario.status());
 
-  const login = await request.post('usuarios/login', {
-    data: {
-      email: dados.usuario.email,
-      senha: dados.usuario.senha,
-    },
-  });
-  expect(login.status()).toBe(200);
-
-  const usuario = await lerJson<UsuarioApi>(login);
-  expect(usuario.email).toBe(dados.usuario.email);
-  expect(usuario.tipo).toBe('ALUNO');
+  const aluno = await autenticar(
+    request,
+    { email: dados.usuario.email, senha: dados.usuario.senha },
+    'ALUNO',
+  );
 
   const criacaoPostagem = await request.post('postagens', {
     data: {
       ...dados.postagem,
-      usuarioId: usuario.id,
+      usuarioId: aluno.usuario.id,
       faseId: fase.id,
       materiaId: materia.id,
     },
+    headers: aluno.headers,
   });
   expect(criacaoPostagem.status()).toBe(201);
 
@@ -140,14 +186,16 @@ test('cadastra, autentica e interage com uma postagem persistente', async ({ req
     {
       data: {
         conteudo: dados.comentario,
-        usuarioId: usuario.id,
+        usuarioId: aluno.usuario.id,
       },
+      headers: aluno.headers,
     },
   );
   expect(criacaoComentario.status()).toBe(201);
 
   const curtida = await request.post(`curtidas/postagens/${postagem.id}`, {
-    data: { usuarioId: usuario.id },
+    data: { usuarioId: aluno.usuario.id },
+    headers: aluno.headers,
   });
   expect(curtida.status()).toBe(201);
 
