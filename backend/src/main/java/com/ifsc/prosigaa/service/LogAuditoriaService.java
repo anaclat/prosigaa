@@ -3,6 +3,7 @@ package com.ifsc.prosigaa.service;
 import com.ifsc.prosigaa.model.LogAuditoria;
 import com.ifsc.prosigaa.repository.LogAuditoriaRepository;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
@@ -16,7 +17,7 @@ public class LogAuditoriaService {
         this.repository = repository;
     }
 
-    @Transactional
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void registrar(String usuario, String ip, String userAgent, String metodo, String endpoint, int status) {
         repository.save(new LogAuditoria(usuario, ip, userAgent, metodo, endpoint, status, LocalDateTime.now()));
     }

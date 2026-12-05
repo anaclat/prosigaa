@@ -55,17 +55,52 @@ public class UsuarioService {
 
     /** Resolve a conta local para uma identidade Google previamente validada. */
     public UsuarioDTO loginGoogle(String nome, String email) {
+        return loginGoogle(nome, email, null);
+    }
+
+    /** Resolve a conta local para uma identidade Google OAuth2 (incluindo identificador sub). */
+    public UsuarioDTO loginGoogle(String nome, String email, String oauthSubject) {
         String emailNormalizado = email == null ? null : email.trim().toLowerCase(Locale.ROOT);
         validarEmail(emailNormalizado);
-        Usuario usuario = usuarioRepository.findByEmail(emailNormalizado).orElseGet(() ->
-                usuarioRepository.save(new Usuario(
+        String subjectNormalizado = oauthSubject == null || oauthSubject.isBlank() ? null : oauthSubject.trim();
+
+        Usuario usuario = null;
+        if (subjectNormalizado != null) {
+            usuario = usuarioRepository.findByOauthProviderAndOauthSubject("google", subjectNormalizado)
+                    .orElse(null);
+        }
+        if (usuario == null) {
+            usuario = usuarioRepository.findByEmail(emailNormalizado).orElseGet(() -> {
+                Usuario novo = new Usuario(
                         nome == null || nome.isBlank() ? emailNormalizado : nome,
                         emailNormalizado,
                         null,
                         TipoUsuario.ALUNO
-                ))
-        );
+                );
+                if (subjectNormalizado != null) {
+                    novo.vincularOAuth("google", subjectNormalizado);
+                }
+                return usuarioRepository.save(novo);
+            });
+        }
+        if (subjectNormalizado != null && !subjectNormalizado.equals(usuario.getOauthSubject())) {
+            usuario.vincularOAuth("google", subjectNormalizado);
+            usuario = usuarioRepository.save(usuario);
+        }
         return toDTOComToken(usuario);
+    }
+
+    public UsuarioDTO atualizarPapel(Long id, TipoUsuario novoTipo) {
+        if (novoTipo == null) {
+            throw new IllegalArgumentException("O papel do usuário é obrigatório.");
+        }
+        Usuario usuario = buscar(id);
+        if (usuario.getTipo() == TipoUsuario.ADMIN && novoTipo != TipoUsuario.ADMIN
+                && usuarioRepository.countByTipo(TipoUsuario.ADMIN) <= 1) {
+            throw new IllegalArgumentException("Não é possível remover o papel do último administrador.");
+        }
+        usuario.atualizarTipo(novoTipo);
+        return toDTO(usuarioRepository.save(usuario));
     }
 
     public Usuario buscar(Long id) {

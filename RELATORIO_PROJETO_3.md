@@ -78,7 +78,7 @@ Configurações locais relevantes:
 | Console H2 | habilitado em `/h2-console`, mas sujeito à cadeia de segurança da aplicação |
 | Uploads | `./data/uploads` |
 | Expiração JWT | `3600000` ms (1 hora) |
-| Limites de requisição | 5 auth, 30 escrita e 100 leitura por minuto |
+| Limites de requisição | 500 global, 5 auth, 30 escrita e 100 leitura por minuto |
 | CORS | `*` por padrão; deve ser restringido fora do ambiente local |
 
 O console do H2 não deve ser exposto em produção. Para inspecionar o banco local, use um cliente H2 com a URL, usuário e senha acima. O H2 em arquivo é apropriado para desenvolvimento e uma única instância; não compartilhe o mesmo arquivo entre réplicas concorrentes.
@@ -144,52 +144,18 @@ Endereços locais com o mapeamento `3000:80`:
 
 O volume em `/app/data` persiste o banco H2 e os anexos. Em produção, use um gerenciador de segredos para as credenciais; não inclua arquivos `.env` reais na imagem ou no Git.
 
-### 3.2 Exemplo Docker Compose
+### 3.2 Execução com Docker Compose
 
-O repositório não contém um `docker-compose.yml`; o exemplo abaixo pode ser salvo localmente como `compose.yml`. Ele usa o Dockerfile existente e mapeia `GOOGLE_*` para as propriedades Spring efetivamente reconhecidas:
-
-```yaml
-services:
-  prosigaa:
-    build:
-      context: .
-      dockerfile: Dockerfile
-    restart: unless-stopped
-    ports:
-      - "3000:80"
-    volumes:
-      - prosigaa-data:/app/data
-    environment:
-      JWT_SECRET: ${JWT_SECRET:?configure JWT_SECRET}
-      JWT_EXPIRATION_MS: ${JWT_EXPIRATION_MS:-3600000}
-      APP_ADMIN_EMAIL: ${APP_ADMIN_EMAIL:?configure APP_ADMIN_EMAIL}
-      APP_ADMIN_NAME: ${APP_ADMIN_NAME:-Administrador}
-      APP_ADMIN_PASSWORD: ${APP_ADMIN_PASSWORD:?configure APP_ADMIN_PASSWORD}
-      APP_CORS_ALLOWED_ORIGIN_PATTERNS: ${APP_CORS_ALLOWED_ORIGIN_PATTERNS:?configure allowed origins}
-      APP_OAUTH2_SUCCESS_URL: ${APP_OAUTH2_SUCCESS_URL:?configure frontend callback URL}
-      SPRING_SECURITY_OAUTH2_CLIENT_REGISTRATION_GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:?configure GOOGLE_CLIENT_ID}
-      SPRING_SECURITY_OAUTH2_CLIENT_REGISTRATION_GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:?configure GOOGLE_CLIENT_SECRET}
-      SPRING_SECURITY_OAUTH2_CLIENT_REGISTRATION_GOOGLE_SCOPE: openid,profile,email
-      SPRING_SECURITY_OAUTH2_CLIENT_REGISTRATION_GOOGLE_REDIRECT_URI: ${GOOGLE_REDIRECT_URI:?configure GOOGLE_REDIRECT_URI}
-      SPRING_DATASOURCE_URL: jdbc:h2:file:/app/data/prosigaa;DB_CLOSE_ON_EXIT=FALSE
-      APP_UPLOAD_DIR: /app/data/uploads
-      SPRING_H2_CONSOLE_ENABLED: "false"
-      APP_RATE_LIMIT_AUTH_REQUESTS_PER_MINUTE: ${APP_RATE_LIMIT_AUTH_REQUESTS_PER_MINUTE:-5}
-      APP_RATE_LIMIT_WRITE_REQUESTS_PER_MINUTE: ${APP_RATE_LIMIT_WRITE_REQUESTS_PER_MINUTE:-30}
-      APP_RATE_LIMIT_READ_REQUESTS_PER_MINUTE: ${APP_RATE_LIMIT_READ_REQUESTS_PER_MINUTE:-100}
-
-volumes:
-  prosigaa-data:
-```
-
-Crie um `.env` local não versionado com os valores requeridos e inicie com:
+O repositório inclui `docker-compose.yml` e `.env.example` na raiz, utilizando o `Dockerfile` multi-stage e mapeando `GOOGLE_*` para as propriedades Spring reconhecidas pelo backend:
 
 ```bash
-docker compose -f compose.yml up --build -d
-docker compose -f compose.yml logs -f prosigaa
+cp .env.example .env
+# Edite .env com JWT_SECRET (>= 32 bytes), credenciais ADMIN e credenciais Google OAuth2
+docker compose up --build -d
+docker compose logs -f prosigaa
 ```
 
-O exemplo Compose está configurado para habilitar Google OAuth e, por isso, exige as variáveis `GOOGLE_*`. Para um deploy sem OAuth, remova as quatro variáveis `SPRING_SECURITY_OAUTH2_CLIENT_REGISTRATION_GOOGLE_*` do bloco `environment` e ajuste `APP_OAUTH2_SUCCESS_URL` conforme o fluxo utilizado.
+O `docker-compose.yml` define o serviço `prosigaa` na porta `3000:80`, volume persistente `prosigaa-data:/app/data`, desabilita o console H2 (`SPRING_H2_CONSOLE_ENABLED=false`) e permite sobrescrever os limites do Bucket4j (`APP_RATE_LIMIT_GLOBAL_REQUESTS_PER_MINUTE`, `AUTH`, `WRITE`, `READ`). Caso o deploy não utilize Google OAuth2, mantenha `GOOGLE_CLIENT_ID` e `GOOGLE_CLIENT_SECRET` vazios (ou remova as variáveis `SPRING_SECURITY_OAUTH2_CLIENT_REGISTRATION_GOOGLE_*`).
 
 Para o proxy `/api`, configure no Google o callback público no formato `https://<dominio>/api/login/oauth2/code/google` e defina `GOOGLE_REDIRECT_URI` com esse mesmo endereço. Defina `APP_OAUTH2_SUCCESS_URL` para a rota de callback do frontend, por exemplo `https://<dominio>/oauth2/callback`. Restrinja `APP_CORS_ALLOWED_ORIGIN_PATTERNS` aos domínios reais. O padrão aberto `*` é destinado somente ao desenvolvimento.
 
@@ -204,9 +170,10 @@ Para o proxy `/api`, configure no Google o callback público no formato `https:/
 | `APP_OAUTH2_SUCCESS_URL` | URL do frontend para onde o handler OAuth redireciona após sucesso/erro. |
 | `APP_ADMIN_EMAIL`, `APP_ADMIN_PASSWORD`, `APP_ADMIN_NAME` | Credenciais e nome da conta `ADMIN` provisionada no startup. Senha com mínimo de 8 caracteres. |
 | `APP_CORS_ALLOWED_ORIGIN_PATTERNS` | Lista separada por vírgulas dos domínios autorizados. |
-| `APP_RATE_LIMIT_AUTH_REQUESTS_PER_MINUTE` | Limite de autenticação/cadastro por minuto; padrão 5. |
-| `APP_RATE_LIMIT_WRITE_REQUESTS_PER_MINUTE` | Limite de escrita por minuto; padrão 30. |
-| `APP_RATE_LIMIT_READ_REQUESTS_PER_MINUTE` | Limite de leitura por minuto; padrão 100. |
+| `APP_RATE_LIMIT_GLOBAL_REQUESTS_PER_MINUTE` | Limite global da API (carga total) por minuto; padrão 500. |
+| `APP_RATE_LIMIT_AUTH_REQUESTS_PER_MINUTE` | Limite de autenticação/cadastro por minuto por IP; padrão 5. |
+| `APP_RATE_LIMIT_WRITE_REQUESTS_PER_MINUTE` | Limite de escrita (`POST`, `PUT`, `PATCH`, `DELETE`) por minuto por usuário/IP; padrão 30. |
+| `APP_RATE_LIMIT_READ_REQUESTS_PER_MINUTE` | Limite de leitura (`GET`) por minuto por IP; padrão 100. |
 | `SPRING_DATASOURCE_URL` | URL JDBC. O exemplo de Compose usa H2 em `/app/data/prosigaa`. |
 | `APP_UPLOAD_DIR` | Diretório para uploads; no container, `/app/data/uploads`. |
 | `SPRING_H2_CONSOLE_ENABLED` | Desabilite (`false`) fora do desenvolvimento. |
@@ -220,15 +187,16 @@ As propriedades Java são configuradas em `backend/src/main/resources/applicatio
 #### Fluxo OAuth2 Google e JWT local
 
 1. No login local, `POST /usuario/login` (também `/usuarios/login`) valida email e senha e retorna dados públicos, papel e JWT.
-2. No OAuth2, o fluxo começa em `/oauth2/authorization/google`. O callback padrão do Spring é `/login/oauth2/code/google`.
-3. Após o retorno Google, a aplicação exige email verificado e domínio institucional IFSC. A conta existente é reutilizada; se não existir, o login Google cria uma conta `ALUNO`.
-4. O handler redireciona ao frontend com `usuarioId` e `usuarioNome` na query string e o token no fragmento `#token=...`.
-5. Para acessar rotas protegidas, o cliente envia `Authorization: Bearer <JWT>`. `JwtAuthenticationFilter` valida assinatura e expiração e configura o `SecurityContextHolder`.
-6. `GET /usuario/eu` (também `/usuarios/eu`) retorna os dados públicos do principal autenticado.
+2. No OAuth2, o fluxo começa em `/oauth2/authorization/google` (também acessível pelo botão **Entrar com Google** na tela de login do frontend). O callback padrão do Spring é `/login/oauth2/code/google`.
+3. Para manter o backend **100% stateless** (`SessionCreationPolicy.STATELESS`) inclusive durante o handshake OAuth2, `HttpCookieOAuth2AuthorizationRequestRepository` armazena a requisição de autorização (`state`, `nonce`, `redirectUri`, `scopes`) em um cookie `HttpOnly` com `SameSite=Lax` e validade de 180 segundos assinado com HMAC (via JJWT), dispensando `HttpSession`.
+4. Após o retorno Google, a aplicação exige `email_verified=true` e domínio institucional IFSC (`@ifsc.edu.br` ou `@aluno.ifsc.edu.br`). A identidade externa do provedor (`oauthProvider = "google"`, `oauthSubject = sub`) é vinculada ao cadastro local em `Usuario`; contas existentes são resolvidas por `(oauthProvider, oauthSubject)` ou e-mail, e contas novas são criadas como `ALUNO`.
+5. O handler redireciona ao frontend com `usuarioId` e `usuarioNome` na query string e o JWT no fragmento `#token=...`. Em caso de falha, redireciona com `?error=...` e a tela de login exibe mensagem orientativa.
+6. Para acessar rotas protegidas, o cliente envia `Authorization: Bearer <JWT>`. `JwtAuthenticationFilter` valida assinatura e expiração e configura o `SecurityContextHolder`. O Swagger UI (`/swagger-ui.html`) também expõe o botão **Authorize** (`bearerAuth`) via `OpenApiConfig`.
+7. `GET /usuario/eu` (também `/usuarios/eu`) retorna os dados públicos do principal autenticado.
 
-O JWT é assinado com HMAC e contém o email como `subject`, o identificador no claim `id` e o papel no claim `role` (`ROLE_ALUNO`, `ROLE_PROFESSOR` ou `ROLE_ADMIN`), além dos horários de emissão/expiração. A API é stateless; não há refresh token implementado. O handshake OAuth2 usa o mecanismo de estado do fluxo OAuth, distinto da autenticação Bearer das chamadas REST.
+O JWT é assinado com HMAC e contém o email como `subject`, o identificador no claim `id` e o papel no claim `role` (`ROLE_ALUNO`, `ROLE_PROFESSOR` ou `ROLE_ADMIN`), além dos horários de emissão/expiração. A API é completamente stateless; não há refresh token implementado.
 
-Senhas locais são armazenadas com BCrypt. O DTO público não expõe senha nem hash. O cadastro público sempre atribui `ALUNO`, independentemente do papel enviado; contas `PROFESSOR` devem ser provisionadas por processo administrativo confiável. O `AdminBootstrap` provisiona/promove o administrador configurado no ambiente.
+Senhas locais são armazenadas com BCrypt. O DTO público não expõe senha nem hash. O cadastro público sempre atribui `ALUNO`, independentemente do papel enviado. O `AdminBootstrap` provisiona/promove o administrador configurado no ambiente, e administradores podem alterar papéis de outros usuários por meio de `PATCH /usuarios/{id}/papel` (com proteção contra remoção do último `ADMIN`).
 
 #### Papéis e grupos
 
@@ -236,9 +204,9 @@ Senhas locais são armazenadas com BCrypt. O DTO público não expõe senha nem 
 
 - `ALUNO`: papel padrão de contas criadas publicamente ou via Google.
 - `PROFESSOR`: pode criar, editar e remover fases e matérias.
-- `ADMIN`: pode administrar grupos e consultar auditoria, além das permissões de professor.
+- `ADMIN`: pode administrar grupos, promover/alterar papéis de usuários (`PATCH /usuarios/{id}/papel`) e consultar auditoria, além das permissões de professor.
 
-`GrupoUsuario` guarda nome único e descrição, com relação muitos-para-muitos por `usuario_grupos`. O gerenciamento de grupo permite associar membros por IDs. Todas as rotas `/grupos/**` exigem `ADMIN`.
+`GrupoUsuario` guarda nome único e descrição, com relação muitos-para-muitos por `usuario_grupos`. O gerenciamento de grupo permite listar, consultar por ID (`GET /grupos/{id}`), criar, atualizar e excluir grupos, além de associar membros por IDs. Todas as rotas `/grupos/**` exigem `ADMIN`.
 
 #### Endpoints e regras de acesso
 
@@ -249,9 +217,11 @@ Senhas locais são armazenadas com BCrypt. O DTO público não expõe senha nem 
 | `POST /usuario/login`, `POST /usuarios/login` | Público |
 | `POST /usuario/cadastro`, `POST /usuarios/cadastro`, `POST /usuario`, `POST /usuarios` | Público; contas novas recebem papel `ALUNO` |
 | `/oauth2/**`, `/login/**` | Público, para o fluxo OAuth2 |
+| `/ws/**` | Público para handshake SockJS/WebSocket de notificações |
 | `/swagger-ui/**`, `/swagger-ui.html`, `/v3/api-docs/**` | Público |
 | `GET /postagem(s)/**`, `GET /fase(s)/**`, `GET /materia(s)/**` | Público |
 | `POST`, `PUT`, `DELETE /fase(s)/**` e `/materia(s)/**` | `PROFESSOR` ou `ADMIN` |
+| `PATCH`, `PUT /usuario(s)/{id}/papel` | `ADMIN` |
 | `/auditoria/**` | `ADMIN` |
 | `/grupos/**` | `ADMIN` |
 | `GET /usuario(s)/eu` | Qualquer usuário autenticado |
@@ -266,64 +236,64 @@ O download `GET /postagens/anexos/{id}` está coberto pela regra pública de lei
 | Campo | Conteúdo |
 |---|---|
 | `id` | Identificador do registro |
-| `usuarioEmailOuAnonimo` | Email autenticado ou `anonimo` |
-| `ip` | Endereço remoto observado pela aplicação |
+| `usuarioEmailOuAnonimo` | Email autenticado (ou e-mail informado no login) ou `anonimo` |
+| `ip` | Endereço remoto real do cliente (suporta `X-Forwarded-For` via `server.forward-headers-strategy=framework`) |
 | `userAgent` | Cabeçalho User-Agent |
 | `metodoHttp`, `endpoint` | Método e URI da requisição |
-| `statusHttp` | Status HTTP final |
+| `statusHttp` | Status HTTP final (incluindo `200`, `201`, `202`, `400`, `401`, `403`, `429`, `500`) |
 | `dataHora` | Data/hora do registro |
 
-`LogAuditoriaInterceptor` persiste os dados em `afterCompletion`. O corpo, a senha e o token não são gravados. `GET /auditoria` aceita filtros opcionais `usuario`, `endpoint` (busca parcial, sem diferenciar maiúsculas/minúsculas) e `status`; o acesso é exclusivo de `ADMIN`.
-
-O IP registrado é `request.getRemoteAddr()`. Atrás de proxy, ele pode representar o endereço do proxy, pois o interceptor não lê diretamente `X-Forwarded-For`. Além disso, o limitador é executado antes do interceptor de auditoria; requisições interrompidas pelo rate limit podem não chegar ao registro de auditoria.
-
-Como a auditoria é um `HandlerInterceptor` MVC, respostas encerradas antes do `DispatcherServlet` — por exemplo, rejeições da cadeia de filtros Spring Security (401/403) — também não passam por esse interceptor.
+`LogAuditoriaFilter` (`OncePerRequestFilter`) é registrado em `WebConfig` com ordem anterior ao `SpringSecurityFilterChain` e posterior ao `ForwardedHeaderFilter`. Dessa forma, envolve toda a requisição e persiste o log no bloco `finally` usando transação independente (`Propagation.REQUIRES_NEW`), garantindo registro confiável inclusive para acessos negados pela segurança (`401`/`403`), requisições bloqueadas pelo rate limit (`429`) e exceções em controllers. O corpo, a senha e o token nunca são gravados. `GET /auditoria` aceita filtros opcionais `usuario`, `endpoint` (busca parcial, sem diferenciar maiúsculas/minúsculas) e `status`; o acesso é exclusivo de `ADMIN`.
 
 ### 4.2 Controle de taxa de requisições (Bucket4j)
 
-O `RateLimitInterceptor` implementa **Token Bucket** (balde de tokens), não o algoritmo Leaky Bucket. Cada balde começa com a capacidade configurada e recebe a reposição do conjunto de tokens uma vez por minuto (`refillIntervally`).
+O `RateLimitInterceptor` utiliza **Bucket4j 8.10.1** com o algoritmo **Token Bucket** em modo de reposição contínua (`refillGreedy`), que repõe tokens gradualmente ao longo da janela de 1 minuto (comportamento suavizado equivalente ao ritmo constante do balde furado, evitando rajadas duplas em fronteiras de janela fixa). O controle atua em dois níveis complementares:
 
 | Perfil | Rotas/métodos considerados | Limite padrão | Chave do balde |
 |---|---|---:|---|
+| Global | Todas as requisições HTTP sujeitas ao interceptor | 500/min | Balde global único (capacidade total da API) |
 | Auth | `POST` de login/cadastro (`/usuario(s)` e aliases) | 5/min | Perfil + IP |
-| Escrita | `POST`, `PUT`, `DELETE` | 30/min | Perfil + ID do usuário autenticado; IP se anônimo |
+| Escrita | `POST`, `PUT`, `PATCH`, `DELETE` | 30/min | Perfil + ID do usuário autenticado; IP se anônimo |
 | Leitura | `GET` | 100/min | Perfil + IP |
 
-Os valores são configurados por `app.rate-limit.auth.requests-per-minute`, `app.rate-limit.write.requests-per-minute` e `app.rate-limit.read.requests-per-minute` em `application.properties`; podem ser sobrescritos pelas variáveis de ambiente documentadas.
+Os valores são configurados por `app.rate-limit.global.requests-per-minute`, `app.rate-limit.auth.requests-per-minute`, `app.rate-limit.write.requests-per-minute` e `app.rate-limit.read.requests-per-minute` em `application.properties` (ou pelas variáveis de ambiente equivalentes). As rotas de handshake WebSocket (`/ws/**`) e documentação (`/swagger-ui/**`, `/v3/api-docs/**`) ficam isentas no `WebConfig`.
 
-Todas as requisições `GET` entram no perfil de leitura, não apenas os GET públicos. Outros métodos HTTP, como `PATCH` e `HEAD`, não são limitados pelo interceptor atual. O mapa de buckets é local à instância e mantido em memória; reinicializações o esvaziam e réplicas não compartilham contadores.
+Quando o bucket global ou o bucket do perfil está vazio, a requisição recebe `429 Too Many Requests`, JSON `{"erro":"Limite de requisições excedido"}` e os cabeçalhos:
 
-Quando o bucket está vazio, a requisição recebe `429 Too Many Requests`, JSON `{"erro":"Limite de requisições excedido"}` e:
+- `X-Rate-Limit-Remaining`: tokens restantes.
+- `X-Rate-Limit-Retry-After-Seconds` e `Retry-After`: segundos estimados até o próximo token.
+- `X-Rate-Limit-Scope`: escopo que aplicou o bloqueio (`global`, `auth`, `write` ou `read`).
 
-- `X-Rate-Limit-Remaining`: tokens restantes, inclusive na resposta rejeitada.
-- `X-Rate-Limit-Retry-After-Seconds`: segundos estimados até o próximo token, presente na resposta 429.
+O mapa `ConcurrentHashMap` em memória possui limite máximo de 10.000 entradas para evitar crescimento ilimitado sob múltiplos IPs. Para escala horizontal com múltiplas réplicas, recomenda-se acoplar o Bucket4j a um backend distribuído (como Redis).
 
-Para alta escala com múltiplas réplicas, será necessário um backend distribuído de rate limit; `ConcurrentHashMap` não sincroniza instâncias.
+### 4.3 Responsividade: anexos e notificações assíncronas e concorrentes
 
-### 4.3 Responsividade: anexos e notificações assíncronas
+#### Fluxo paralelo de anexos
 
-#### Fluxo de anexos
+A recepção do multipart e a gravação inicial do arquivo em staging ocorrem durante a requisição HTTP. Após o commit da postagem, `ProcessamentoAnexoPostagemService` (`@Async`) processa os anexos fora do caminho HTTP em **Java 21 Virtual Threads**: quando há múltiplos anexos (até 5 arquivos por publicação), a validação de assinatura/conteúdo e a movimentação para o armazenamento final são executadas **em paralelo** via `CompletableFuture.supplyAsync(..., taskExecutor)`, preservando a ordem original dos anexos e garantindo limpeza automática de arquivos temporários/finais caso qualquer anexo falhe.
 
-A recepção do multipart e a gravação inicial do arquivo em staging ainda ocorrem durante a requisição. Após o commit da postagem, o processamento fora do caminho HTTP valida a assinatura/conteúdo do arquivo, move-o ao armazenamento final, persiste os metadados do anexo e atualiza o estado da postagem.
+Da mesma forma, ao excluir uma postagem (`DELETE /postagens/{id}`), a remoção física dos arquivos anexos após o commit é delegada de forma assíncrona e concorrente (`excluirArquivosAsync`) ao executor de Virtual Threads, retirando I/O bloqueante de disco da thread HTTP.
 
-Com anexos, o endpoint multipart retorna `202 Accepted` e `statusAnexos=PENDENTE`. Consulte `GET /postagens/{id}` para acompanhar `PENDENTE`, `PROCESSANDO`, `CONCLUIDO` ou `FALHOU`. Sem anexos, a criação continua retornando `201 Created` e `SEM_ANEXOS`. Se o processamento falhar, arquivos temporários/finais são removidos quando possível e a falha fica observável no estado/log.
-
-`ProcessamentoAnexoPostagemService` usa `@Async`; o agendamento ocorre depois do commit para que o worker não tente buscar uma postagem ainda não confirmada. O uso de um serviço transacional separado persiste os estados e metadados no contexto apropriado.
+Com anexos, o endpoint multipart retorna `202 Accepted` e `statusAnexos=PENDENTE`. Consulte `GET /postagens/{id}` para acompanhar `PENDENTE`, `PROCESSANDO`, `CONCLUIDO` ou `FALHOU`. Sem anexos, a criação continua retornando `201 Created` e `SEM_ANEXOS`.
 
 #### Executor e notificações
 
-`AsyncConfig` implementa `AsyncConfigurer` e adapta `Executors.newVirtualThreadPerTaskExecutor()` como `AsyncTaskExecutor`. O executor é encerrado no shutdown da aplicação. O `AsyncUncaughtExceptionHandler` registra exceções de métodos `@Async`.
+`AsyncConfig` implementa `AsyncConfigurer` e adapta `Executors.newVirtualThreadPerTaskExecutor()` como `AsyncTaskExecutor` (além de `spring.threads.virtual.enabled=true` em `application.properties`). O executor é encerrado no shutdown da aplicação e o `AsyncUncaughtExceptionHandler` registra exceções de métodos `@Async`.
 
-Notificações de comentários e curtidas já são publicadas após o commit por handlers `@Async`/`@TransactionalEventListener`. A conclusão do processamento de anexos também dispara uma notificação pelo tópico `/topic/usuarios/{usuarioId}/notifications`. Os logs registram duração, thread e se a thread é virtual, tanto no processamento do anexo quanto no envio WebSocket.
+Notificações de comentários e curtidas são publicadas após o commit por handlers `@Async`/`@TransactionalEventListener`. A conclusão do processamento de anexos também dispara uma notificação pelo tópico `/topic/usuarios/{usuarioId}/notifications`. Os logs registram quantidade de anexos, duração, thread e se a thread é virtual.
 
 #### Comparativo do caminho de resposta
 
-| Antes do processamento assíncrono | Fluxo atual |
+| Antes da melhoria | Fluxo atual |
 |---|---|
-| A resposta esperava validação de conteúdo, armazenamento final e persistência dos anexos. | A requisição recebe o arquivo e grava-o no staging; depois do commit, responde `202` enquanto validação de assinatura, armazenamento final e metadados são processados em outra Virtual Thread. |
-| O envio de notificações podia disputar tempo com a resposta HTTP. | Handlers de comentário/curtida e notificação de conclusão são executados com `@Async`. |
+| A resposta HTTP aguardava validação de assinatura, gravação final em disco e persistência dos anexos; múltiplos arquivos eram processados sequencialmente. | A requisição grava apenas no staging e responde `202 Accepted` após o commit; múltiplos anexos são validados e movidos **em paralelo** em Virtual Threads (`CompletableFuture`). |
+| A exclusão de postagem removia arquivos do disco de forma síncrona na thread HTTP. | A exclusão de arquivos ocorre após o commit em Virtual Threads via `excluirArquivosAsync`. |
+| O envio de notificações WebSocket disputava tempo com a resposta HTTP. | Handlers de comentário, curtida e conclusão de anexos executam com `@Async` em Virtual Threads. |
 
-O ganho esperado é retirar as etapas pós-upload e a publicação de notificações do caminho crítico da resposta HTTP. **Não foi realizado benchmark comparativo com valores de latência**; portanto, não há tempos numéricos antes/depois a reportar. A suíte contém teste com `CountDownLatch` que verifica submissão sem bloqueio e execução em Virtual Thread, além de teste de integração que aguarda a conclusão do anexo. Os logs de duração permitem medir o processamento em execução, mas não constituem por si só um benchmark HTTP.
+A suíte automatizada inclui:
+- `AsyncConfigTest`: verifica submissão não bloqueante com `CountDownLatch` e execução efetiva em Virtual Thread (`Thread.currentThread().isVirtual()`).
+- `ProcessamentoAnexoPostagemServiceTest`: utiliza barreira `CountDownLatch(3)` para comprovar execução simultânea real de 3 anexos em Virtual Threads (além de limpeza segura em caso de falha parcial).
+- `AnexoPostagemIntegrationTest`: valida o fluxo ponta a ponta com 1 e múltiplos anexos (`202 Accepted` -> `CONCLUIDO` -> download).
 
 ## 5. Bibliotecas e softwares utilizados
 
@@ -354,8 +324,11 @@ O projeto é compilado com Java 21, Spring Boot 3.4.3 e Gradle Wrapper. O Docker
 - [Backend Gradle](backend/build.gradle)
 - [Configuração principal](backend/src/main/resources/application.properties)
 - [Segurança e regras HTTP](backend/src/main/java/com/ifsc/prosigaa/config/SecurityConfig.java)
+- [OAuth2 stateless via cookie](backend/src/main/java/com/ifsc/prosigaa/security/HttpCookieOAuth2AuthorizationRequestRepository.java)
 - [JWT](backend/src/main/java/com/ifsc/prosigaa/security/JwtService.java)
 - [Rate limiting](backend/src/main/java/com/ifsc/prosigaa/config/RateLimitInterceptor.java)
-- [Auditoria](backend/src/main/java/com/ifsc/prosigaa/config/LogAuditoriaInterceptor.java)
+- [Auditoria](backend/src/main/java/com/ifsc/prosigaa/config/LogAuditoriaFilter.java)
 - [Virtual Threads](backend/src/main/java/com/ifsc/prosigaa/config/AsyncConfig.java)
+- [Processamento paralelo de anexos](backend/src/main/java/com/ifsc/prosigaa/service/ProcessamentoAnexoPostagemService.java)
 - [Dockerfile](Dockerfile)
+- [Docker Compose](docker-compose.yml)

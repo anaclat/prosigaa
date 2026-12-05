@@ -2542,6 +2542,13 @@ body[data-theme='dark'] .lp-primary-button:hover {
   cursor: pointer;
 }
 
+a.auth-submit {
+  display: grid;
+  place-items: center;
+  margin-top: 12px;
+  text-decoration: none;
+}
+
 .auth-submit:hover,
 .comment-send-button:hover {
   filter: brightness(0.95);

@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { Header } from '../components/layout/Header'
 import { API_URL, getUserFacingError, readApiError } from '../services/api'
 import logo from '../assets/logo.png'
@@ -9,7 +9,13 @@ type AuthMode = 'login' | 'register'
 export function AuthPage({ initialMode = 'login' }: { initialMode?: AuthMode }) {
   const [mode, setMode] = useState<AuthMode>(initialMode)
   const [isSubmitting, setIsSubmitting] = useState(false)
-  const [errorMessage, setErrorMessage] = useState('')
+  const [searchParams] = useSearchParams()
+  const googleError = searchParams.get('google')
+  const [errorMessage, setErrorMessage] = useState(
+    googleError
+      ? 'Não foi possível entrar com o Google. Use uma conta Google institucional do IFSC verificada.'
+      : '',
+  )
   const navigate = useNavigate()
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
@@ -134,6 +140,12 @@ export function AuthPage({ initialMode = 'login' }: { initialMode?: AuthMode }) 
               {isSubmitting ? 'Aguarde...' : mode === 'login' ? 'Entrar' : 'Criar conta'}
             </button>
           </form>
+
+          {mode === 'login' && (
+            <a className="auth-submit" href={`${API_URL}/oauth2/authorization/google`}>
+              Entrar com Google
+            </a>
+          )}
 
           <Link className="auth-back-link" to="/">Voltar para a página inicial</Link>
         </section>

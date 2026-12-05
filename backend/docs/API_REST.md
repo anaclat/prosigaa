@@ -33,6 +33,7 @@ O Swagger documenta os códigos de sucesso e erro e associa as respostas de erro
 | POST | `/usuarios/login` | Autenticar usuário | 200 |
 | POST | `/usuario/cadastro` | Cadastrar usuário como aluno | 201 |
 | GET | `/usuario/eu` | Obter o usuário do Bearer token | 200 |
+| PATCH / PUT | `/usuarios/{id}/papel` | Alterar papel (`ALUNO`, `PROFESSOR`, `ADMIN`) (ADMIN) | 200 |
 | GET | `/fases` | Listar fases e matérias | 200 |
 | POST | `/fases` | Cadastrar fase | 201 |
 | GET | `/materias?faseId={id}` | Listar/filtrar matérias | 200 |
@@ -40,7 +41,7 @@ O Swagger documenta os códigos de sucesso e erro e associa as respostas de erro
 | GET | `/postagens?faseId={id}&materiaId={id}` | Listar/filtrar postagens | 200 |
 | GET | `/postagens/{id}` | Consultar postagem | 200 |
 | POST | `/postagens` | Publicar postagem | 201 |
-| POST | `/postagens` (multipart/form-data) | Publicar postagem com anexos | 201 |
+| POST | `/postagens` (multipart/form-data) | Publicar postagem com anexos (processamento assíncrono em Virtual Threads) | 202 (com anexos) / 201 (sem anexos) |
 | GET | `/postagens/anexos/{id}` | Visualizar imagem ou baixar PDF | 200 |
 | DELETE | `/postagens/{id}` | Excluir postagem | 204 |
 | POST | `/postagens/{id}/comentarios` | Comentar postagem | 201 |
@@ -144,6 +145,6 @@ A senha é armazenada com BCrypt. A autorização pública limita-se ao cadastro
 
 ### Limite de requisições
 
-O backend aplica limites por IP para login/cadastro (`5` requisições por minuto) e leituras GET (`100` por minuto). Escritas POST/PUT/DELETE permitem `30` requisições por minuto, agrupadas pelo ID autenticado ou, sem identidade autenticada, pelo IP. Os valores podem ser ajustados em `app.rate-limit.auth.requests-per-minute`, `app.rate-limit.write.requests-per-minute` e `app.rate-limit.read.requests-per-minute`.
+O backend utiliza **Bucket4j** (Token Bucket com reposição contínua `refillGreedy`) em dois níveis: um balde **global** (`500` req/min para proteger a carga total da API) e baldes por perfil/origem — login/cadastro por IP (`5` req/min), leituras GET por IP (`100` req/min) e escritas POST/PUT/PATCH/DELETE (`30` req/min) agrupadas pelo ID autenticado ou, sem identidade autenticada, pelo IP. Os valores podem ser ajustados em `app.rate-limit.global.requests-per-minute`, `app.rate-limit.auth.requests-per-minute`, `app.rate-limit.write.requests-per-minute` e `app.rate-limit.read.requests-per-minute`.
 
-Ao exceder o limite, a API responde `429 Too Many Requests`, com corpo `{"erro":"Limite de requisições excedido"}`, header `X-Rate-Limit-Remaining` e `X-Rate-Limit-Retry-After-Seconds`. Os baldes são mantidos em memória por instância; reiniciar o processo os reinicia e instâncias diferentes não compartilham contadores.
+Ao exceder o limite, a API responde `429 Too Many Requests`, com corpo `{"erro":"Limite de requisições excedido"}` e headers `X-Rate-Limit-Remaining`, `X-Rate-Limit-Retry-After-Seconds`, `Retry-After` e `X-Rate-Limit-Scope` (`global`, `auth`, `write` ou `read`). Os baldes são mantidos em memória por instância (com limite de entradas para evitar vazamento de memória); reiniciar o processo os reinicia e instâncias diferentes não compartilham contadores.

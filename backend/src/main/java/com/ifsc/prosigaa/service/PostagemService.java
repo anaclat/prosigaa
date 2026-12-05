@@ -226,7 +226,7 @@ public class PostagemService {
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
             @Override
             public void afterCommit() {
-                chavesArquivos.forEach(PostagemService.this::excluirArquivoComLog);
+                processamentoAnexoService.excluirArquivosAsync(chavesArquivos);
             }
         });
     }
@@ -238,14 +238,6 @@ public class PostagemService {
             } catch (IOException erroLimpeza) {
                 LOGGER.log(Level.SEVERE, "Não foi possível remover um anexo temporário.", erroLimpeza);
             }
-        }
-    }
-
-    private void excluirArquivoComLog(String chaveArquivo) {
-        try {
-            arquivoStorage.excluir(chaveArquivo);
-        } catch (IOException erroLimpeza) {
-            LOGGER.log(Level.SEVERE, "Não foi possível remover um arquivo de anexo.", erroLimpeza);
         }
     }
 

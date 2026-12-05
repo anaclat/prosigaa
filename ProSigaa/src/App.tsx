@@ -18,10 +18,11 @@ function OAuthCallback() {
   useEffect(() => {
     const query = new URLSearchParams(window.location.search)
     const fragment = new URLSearchParams(window.location.hash.slice(1))
+    const error = query.get('error')
     const token = fragment.get('token')
     const userId = query.get('usuarioId')
     const userName = query.get('usuarioNome')
-    if (token && userId) {
+    if (!error && token && userId) {
       window.localStorage.setItem('accessToken', token)
       window.localStorage.setItem('usuarioId', userId)
       if (userName) window.localStorage.setItem('usuarioNome', userName)
@@ -29,10 +30,11 @@ function OAuthCallback() {
       navigate('/feed', { replace: true })
       return
     }
-    navigate('/login', { replace: true })
+    const reason = error ? encodeURIComponent(error) : 'erro'
+    navigate(`/login?google=${reason}`, { replace: true })
   }, [navigate])
 
-  return null
+  return <main className="auth-layout"><p>Concluindo seu login com Google...</p></main>
 }
 
 function RequireAuth({ children }: { children: ReactNode }) {

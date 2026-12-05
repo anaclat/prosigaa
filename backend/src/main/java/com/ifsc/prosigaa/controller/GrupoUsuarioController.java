@@ -22,6 +22,11 @@ public class GrupoUsuarioController {
         return service.listar();
     }
 
+    @GetMapping("/{id}")
+    public GrupoUsuarioDTO buscar(@PathVariable Long id) {
+        return service.buscarDTO(id);
+    }
+
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public GrupoUsuarioDTO criar(@RequestBody GrupoUsuarioRequest request) {

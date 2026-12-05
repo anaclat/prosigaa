@@ -19,6 +19,8 @@ public class Usuario {
     private String nome;
     private String email;
     private String senhaHash;
+    private String oauthProvider;
+    private String oauthSubject;
 
     @Enumerated(EnumType.STRING)
     private TipoUsuario tipo;
@@ -85,6 +87,19 @@ public class Usuario {
 
     public String getSenhaHash() {
         return senhaHash;
+    }
+
+    public String getOauthProvider() {
+        return oauthProvider;
+    }
+
+    public String getOauthSubject() {
+        return oauthSubject;
+    }
+
+    public void vincularOAuth(String provider, String subject) {
+        this.oauthProvider = provider;
+        this.oauthSubject = subject;
     }
 
     public TipoUsuario getTipo() {

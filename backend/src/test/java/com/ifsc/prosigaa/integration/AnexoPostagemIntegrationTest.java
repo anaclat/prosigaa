@@ -112,4 +112,52 @@ class AnexoPostagemIntegrationTest {
                 .andExpect(header().string("Content-Disposition", containsString("attachment")))
                 .andExpect(content().bytes(conteudoPdf));
     }
+
+    @Test
+    void deveProcessarMultiplosAnexosEmParaleloEDisponibilizarTodos() throws Exception {
+        var usuario = usuarioRepository.findByEmail("aluno@ifsc.edu.br").orElseThrow();
+        var fase = faseRepository.findByNumero(3).orElseThrow();
+        var materia = materiaRepository.findByNome("Estrutura de Dados").orElseThrow();
+        var dadosPostagem = new CadastroPostagemDTO(
+                "Material com múltiplos anexos", "Teste concorrente", null, TipoPostagem.MATERIAL_ESTUDO,
+                usuario.getId(), fase.getId(), materia.getId(), false
+        );
+        byte[] pdf1 = "%PDF-1.7\nparte 1".getBytes();
+        byte[] pdf2 = "%PDF-1.7\nparte 2".getBytes();
+        byte[] pdf3 = "%PDF-1.7\nparte 3".getBytes();
+        var dados = new MockMultipartFile(
+                "dados", "dados.json", "application/json", objectMapper.writeValueAsBytes(dadosPostagem)
+        );
+
+        var resposta = mockMvc.perform(multipart("/postagens")
+                        .file(dados)
+                        .file(new MockMultipartFile("arquivos", "a1.pdf", "application/pdf", pdf1))
+                        .file(new MockMultipartFile("arquivos", "a2.pdf", "application/pdf", pdf2))
+                        .file(new MockMultipartFile("arquivos", "a3.pdf", "application/pdf", pdf3))
+                        .with(JwtTestAuth.user(usuario.getId(), "ALUNO")))
+                .andExpect(status().isAccepted())
+                .andExpect(jsonPath("$.statusAnexos").value("PENDENTE"))
+                .andReturn();
+        long postagemId = objectMapper.readTree(resposta.getResponse().getContentAsByteArray())
+                .path("id").asLong();
+
+        long deadline = System.nanoTime() + Duration.ofSeconds(5).toNanos();
+        StatusProcessamentoAnexos statusAnexos;
+        do {
+            statusAnexos = postagemRepository.findById(postagemId).orElseThrow().getStatusAnexos();
+            if (statusAnexos == StatusProcessamentoAnexos.CONCLUIDO
+                    || statusAnexos == StatusProcessamentoAnexos.FALHOU) {
+                break;
+            }
+            Thread.sleep(25);
+        } while (System.nanoTime() < deadline);
+        assertEquals(StatusProcessamentoAnexos.CONCLUIDO, statusAnexos);
+
+        mockMvc.perform(get("/postagens/{id}", postagemId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.anexos.length()").value(3))
+                .andExpect(jsonPath("$.anexos[0].nome").value("a1.pdf"))
+                .andExpect(jsonPath("$.anexos[1].nome").value("a2.pdf"))
+                .andExpect(jsonPath("$.anexos[2].nome").value("a3.pdf"));
+    }
 }

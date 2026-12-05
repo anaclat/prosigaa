@@ -51,4 +51,33 @@ class UsuarioServiceTest {
         assertEquals(TipoUsuario.ALUNO, usuario.getValue().getTipo());
         verifyNoInteractions(jwtService);
     }
+
+    @Test
+    void loginGoogleVinculaIdentificadorOAuth2ECriaUsuarioAluno() {
+        when(usuarioRepository.findByOauthProviderAndOauthSubject("google", "sub-123"))
+                .thenReturn(java.util.Optional.empty());
+        when(usuarioRepository.findByEmail("maria@aluno.ifsc.edu.br"))
+                .thenReturn(java.util.Optional.empty());
+        when(usuarioRepository.save(any(Usuario.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(jwtService.gerarToken(any(Usuario.class))).thenReturn("jwt-token");
+
+        var dto = usuarioService.loginGoogle("Maria", "Maria@Aluno.IFSC.edu.br", "sub-123");
+
+        assertEquals("jwt-token", dto.token());
+        assertEquals("ROLE_ALUNO", dto.role());
+        ArgumentCaptor<Usuario> captor = ArgumentCaptor.forClass(Usuario.class);
+        verify(usuarioRepository).save(captor.capture());
+        assertEquals("google", captor.getValue().getOauthProvider());
+        assertEquals("sub-123", captor.getValue().getOauthSubject());
+    }
+
+    @Test
+    void atualizarPapelImpedeRebaixarUltimoAdministrador() {
+        Usuario admin = new Usuario("Admin", "admin@ifsc.edu.br", "hash", TipoUsuario.ADMIN);
+        when(usuarioRepository.findById(1L)).thenReturn(java.util.Optional.of(admin));
+        when(usuarioRepository.countByTipo(TipoUsuario.ADMIN)).thenReturn(1L);
+
+        assertThrows(IllegalArgumentException.class,
+                () -> usuarioService.atualizarPapel(1L, TipoUsuario.PROFESSOR));
+    }
 }

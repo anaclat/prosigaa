@@ -28,6 +28,11 @@ public class GrupoUsuarioService {
         return grupos.findAll().stream().map(this::toDTO).toList();
     }
 
+    @Transactional(readOnly = true)
+    public GrupoUsuarioDTO buscarDTO(Long id) {
+        return toDTO(buscar(id));
+    }
+
     @Transactional
     public GrupoUsuarioDTO criar(GrupoUsuarioRequest request) {
         validarNome(request.nome());
