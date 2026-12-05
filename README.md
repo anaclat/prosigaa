@@ -109,11 +109,15 @@ O endereço da API usa `http://localhost:8080` por padrão e pode ser alterado c
 
 ## Backend Spring Boot 
 
-O backend Spring Boot fica em `backend/`. Para executá-lo localmente:
+O backend Spring Boot fica em `backend/`. O teste E2E precisa de um `ADMIN`
+criado pelo `AdminBootstrap`; configure as credenciais antes de iniciar o backend.
+Use a mesma conta e senha no terminal do Playwright:
 
-```bash
+```powershell
+$env:APP_ADMIN_EMAIL = "admin.e2e@ifsc.edu.br"
+$env:APP_ADMIN_PASSWORD = "<senha local com no mínimo 8 caracteres>"
 cd backend
-gradlew.bat bootRun
+.\gradlew.bat bootRun
 ```
 
 ## Teste E2E da API
@@ -121,6 +125,9 @@ gradlew.bat bootRun
 Com o backend em execução e apontando para o banco que deseja inspecionar, execute:
 
 ```powershell
+# Defina os mesmos valores usados ao iniciar o backend.
+$env:APP_ADMIN_EMAIL = "admin.e2e@ifsc.edu.br"
+$env:APP_ADMIN_PASSWORD = "<senha local com no mínimo 8 caracteres>"
 cd ProSigaa
 npm.cmd install
 npm.cmd run test:e2e

@@ -40,7 +40,7 @@ class ArquivoPostagemStorageTest {
         assertEquals("image/png", armazenado.tipoConteudo());
         assertTrue(storage.carregar(armazenado.chaveArquivo()).exists());
         try (var arquivos = Files.list(diretorio)) {
-            assertEquals(1, arquivos.count());
+            assertEquals(1, arquivos.filter(Files::isRegularFile).count());
         }
     }
 

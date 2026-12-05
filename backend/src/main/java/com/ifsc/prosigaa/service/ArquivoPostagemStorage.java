@@ -11,8 +11,10 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.StandardCopyOption;
 import java.util.List;
+import java.util.ArrayList;
 import java.util.Locale;
 import java.util.UUID;
 
@@ -22,18 +24,57 @@ public class ArquivoPostagemStorage {
     public static final long MAX_TAMANHO_ARQUIVO = 10L * 1024 * 1024;
 
     private final Path diretorio;
+    private final Path diretorioStaging;
 
     public ArquivoPostagemStorage(@Value("${app.upload.dir:./data/uploads}") String diretorio) {
         this.diretorio = Path.of(diretorio).toAbsolutePath().normalize();
+        this.diretorioStaging = this.diretorio.resolve(".staging");
     }
 
     @PostConstruct
     public void prepararDiretorio() throws IOException {
         Files.createDirectories(diretorio);
+        Files.createDirectories(diretorioStaging);
     }
 
     public void validarArquivos(List<MultipartFile> arquivos) {
         if (arquivos == null || arquivos.isEmpty()) return;
+        validarMetadados(arquivos);
+
+        for (MultipartFile arquivo : arquivos) {
+            validarExtensaoEConteudo(arquivo);
+        }
+    }
+
+    public List<ArquivoPendente> prepararParaProcessamento(List<MultipartFile> arquivos) {
+        if (arquivos == null || arquivos.isEmpty()) return List.of();
+        validarMetadados(arquivos);
+
+        List<ArquivoPendente> pendentes = new ArrayList<>(arquivos.size());
+        for (MultipartFile arquivo : arquivos) {
+            String chaveStaging = UUID.randomUUID() + ".upload";
+            long tamanhoBytes = arquivo.getSize();
+            Path destino = resolverStaging(chaveStaging);
+            try {
+                arquivo.transferTo(destino);
+                pendentes.add(new ArquivoPendente(arquivo.getOriginalFilename(), chaveStaging, tamanhoBytes));
+            } catch (IOException | RuntimeException erro) {
+                try {
+                    Files.deleteIfExists(destino);
+                } catch (IOException erroLimpeza) {
+                    erro.addSuppressed(erroLimpeza);
+                }
+                excluirPendentes(pendentes, erro);
+                if (erro instanceof IOException ioException) {
+                    throw new java.io.UncheckedIOException(ioException);
+                }
+                throw (RuntimeException) erro;
+            }
+        }
+        return List.copyOf(pendentes);
+    }
+
+    private void validarMetadados(List<MultipartFile> arquivos) {
         if (arquivos.size() > MAX_ARQUIVOS) {
             throw new IllegalArgumentException("Adicione no máximo 5 arquivos por publicação.");
         }
@@ -47,11 +88,56 @@ public class ArquivoPostagemStorage {
                 throw new IllegalArgumentException("Cada arquivo deve ter no máximo 10 MB.");
             }
             tamanhoTotal += arquivo.getSize();
-            validarExtensaoEConteudo(arquivo);
         }
         if (tamanhoTotal > MAX_ARQUIVOS * MAX_TAMANHO_ARQUIVO) {
             throw new IllegalArgumentException("O tamanho total dos anexos excede o limite permitido.");
         }
+    }
+
+    public void validarArquivo(ArquivoPendente arquivo) throws IOException {
+        if (arquivo.tamanhoBytes() <= 0 || arquivo.tamanhoBytes() > MAX_TAMANHO_ARQUIVO) {
+            throw new IllegalArgumentException("O tamanho do arquivo é inválido.");
+        }
+        Path stagingPath = resolverStaging(arquivo.chaveStaging());
+        if (Files.size(stagingPath) != arquivo.tamanhoBytes()) {
+            throw new IllegalArgumentException("O tamanho do arquivo recebido não corresponde ao informado.");
+        }
+        byte[] assinatura;
+        try (InputStream entrada = Files.newInputStream(stagingPath)) {
+            assinatura = entrada.readNBytes(8);
+        }
+        validarExtensaoEConteudo(arquivo.nomeOriginal(), assinatura);
+    }
+
+    public ArquivoArmazenado salvar(ArquivoPendente arquivo) throws IOException {
+        String nomeOriginal = nomeSeguro(arquivo.nomeOriginal());
+        String extensao = extensao(nomeOriginal);
+        String tipoConteudo = tipoConteudo(extensao);
+        String chaveArquivo = UUID.randomUUID() + extensao;
+        Path origem = resolverStaging(arquivo.chaveStaging());
+        Path destino = resolver(chaveArquivo);
+        long tamanhoBytes = Files.size(origem);
+
+        try {
+            try {
+                Files.move(origem, destino, StandardCopyOption.ATOMIC_MOVE);
+            } catch (AtomicMoveNotSupportedException erro) {
+                Files.move(origem, destino);
+            }
+        } catch (IOException erro) {
+            try {
+                Files.deleteIfExists(destino);
+            } catch (IOException erroLimpeza) {
+                erro.addSuppressed(erroLimpeza);
+            }
+            throw erro;
+        }
+
+        return new ArquivoArmazenado(nomeOriginal, chaveArquivo, tipoConteudo, tamanhoBytes);
+    }
+
+    public void excluirPendente(ArquivoPendente arquivo) throws IOException {
+        Files.deleteIfExists(resolverStaging(arquivo.chaveStaging()));
     }
 
     public ArquivoArmazenado salvar(MultipartFile arquivo) throws IOException {
@@ -89,14 +175,17 @@ public class ArquivoPostagemStorage {
 
     private void validarExtensaoEConteudo(MultipartFile arquivo) {
         String nome = nomeSeguro(arquivo.getOriginalFilename());
-        String extensao = extensao(nome);
         byte[] assinatura;
         try (InputStream entrada = arquivo.getInputStream()) {
             assinatura = entrada.readNBytes(8);
         } catch (IOException e) {
             throw new IllegalArgumentException("Não foi possível ler um dos arquivos enviados.", e);
         }
+        validarExtensaoEConteudo(nome, assinatura);
+    }
 
+    private void validarExtensaoEConteudo(String nome, byte[] assinatura) {
+        String extensao = extensao(nomeSeguro(nome));
         boolean valido = switch (extensao) {
             case ".pdf" -> comecaCom(assinatura, new byte[]{'%', 'P', 'D', 'F', '-'});
             case ".png" -> comecaCom(assinatura, new byte[]{
@@ -109,6 +198,24 @@ public class ArquivoPostagemStorage {
         };
         if (!valido) {
             throw new IllegalArgumentException("Envie um arquivo PDF, PNG ou JPG válido.");
+        }
+    }
+
+    private Path resolverStaging(String chaveStaging) {
+        Path arquivo = diretorioStaging.resolve(chaveStaging).normalize();
+        if (!arquivo.getParent().equals(diretorioStaging)) {
+            throw new IllegalArgumentException("Caminho temporário de arquivo inválido.");
+        }
+        return arquivo;
+    }
+
+    private void excluirPendentes(List<ArquivoPendente> pendentes, Exception causa) {
+        for (ArquivoPendente pendente : pendentes) {
+            try {
+                excluirPendente(pendente);
+            } catch (IOException erroLimpeza) {
+                causa.addSuppressed(erroLimpeza);
+            }
         }
     }
 
@@ -159,5 +266,8 @@ public class ArquivoPostagemStorage {
 
     public record ArquivoArmazenado(String nomeOriginal, String chaveArquivo,
                                     String tipoConteudo, long tamanhoBytes) {
+    }
+
+    public record ArquivoPendente(String nomeOriginal, String chaveStaging, long tamanhoBytes) {
     }
 }

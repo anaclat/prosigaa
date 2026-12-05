@@ -2,6 +2,13 @@ const envApiUrl = (import.meta.env.VITE_API_URL || '').trim()
 
 export const API_URL = (envApiUrl || '/api').replace(/\/+$/, '')
 
+export function authenticatedFetch(input: RequestInfo | URL, init: RequestInit = {}): Promise<Response> {
+  const headers = new Headers(init.headers)
+  const token = window.localStorage.getItem('accessToken')
+  if (token) headers.set('Authorization', `Bearer ${token}`)
+  return fetch(input, { ...init, headers })
+}
+
 export async function readApiError(response: Response, fallback: string): Promise<string> {
   try {
     const payload = await response.json() as {

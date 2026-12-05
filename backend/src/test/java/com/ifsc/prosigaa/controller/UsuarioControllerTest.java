@@ -4,11 +4,15 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ifsc.prosigaa.dto.LoginDTO;
 import com.ifsc.prosigaa.dto.UsuarioDTO;
 import com.ifsc.prosigaa.service.UsuarioService;
+import com.ifsc.prosigaa.security.JwtService;
+import com.ifsc.prosigaa.config.SecurityConfig;
+import com.ifsc.prosigaa.security.JwtAuthenticationFilter;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.context.annotation.Import;
 import org.springframework.test.web.servlet.MockMvc;
 
 import static org.mockito.Mockito.when;
@@ -17,6 +21,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @WebMvcTest(UsuarioController.class)
+@Import({SecurityConfig.class, JwtAuthenticationFilter.class})
 class UsuarioControllerTest {
 
     @Autowired
@@ -27,6 +32,9 @@ class UsuarioControllerTest {
 
     @MockitoBean
     private UsuarioService usuarioService;
+
+    @MockitoBean
+    private JwtService jwtService;
 
     @Test
     void deveFazerLoginComSucesso() throws Exception {

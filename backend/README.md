@@ -10,6 +10,7 @@ Backend REST do ProSIGAA, uma aplicação acadêmica para estudantes e professor
 - Spring Web (REST)
 - Spring Data JPA / Hibernate
 - Spring Security Crypto (BCrypt para hashes de senha)
+- Spring Security (autorização por perfil) e JWT Bearer
 - Spring Security OAuth2 Client (login Google)
 - H2 (banco relacional em arquivo)
 - springdoc-openapi / Swagger UI
@@ -63,7 +64,11 @@ export SPRING_SECURITY_OAUTH2_CLIENT_REGISTRATION_GOOGLE_CLIENT_SECRET="seu-clie
 
 O frontend inicia o fluxo em `/oauth2/authorization/google`. Após o login, o backend redireciona para `http://localhost:5173/oauth2/callback`; configure outro destino com `APP_OAUTH2_SUCCESS_URL` em produção. Somente contas Google com e-mail verificado nos domínios institucionais aceitos pela API podem entrar. Uma conta local com o mesmo e-mail é reutilizada, e uma conta nova é criada como aluno.
 
-O endpoint existente `POST /usuarios/login` permanece inalterado.
+O backend devolve o JWT no fragmento da URL de callback (não nos parâmetros enviados ao servidor); o frontend o armazena para chamadas `Authorization: Bearer`. Configure uma chave própria com pelo menos 32 bytes em `JWT_SECRET` antes de produção. O valor padrão de desenvolvimento não deve ser usado em produção.
+
+Login local: `POST /usuario/login` (compatível também com `/usuarios/login`). O cadastro público cria sempre um perfil `ALUNO`; `PROFESSOR` e `ADMIN` devem ser atribuídos por procedimento administrativo confiável.
+
+Para criar/promover o administrador inicial, configure `APP_ADMIN_EMAIL` e `APP_ADMIN_PASSWORD` (mínimo oito caracteres) no ambiente do backend. Sem esses valores, nenhum usuário é promovido automaticamente. A senha é armazenada com BCrypt.
 
 O banco de desenvolvimento é criado no diretório `data/` e mantém os dados entre reinicializações. O console H2 está disponível em `http://localhost:8080/h2-console` (JDBC URL: `jdbc:h2:file:./data/prosigaa`, usuário `sa`, senha vazia). Não exponha o console H2 em produção.
 
@@ -99,6 +104,9 @@ As rotas canônicas usam recursos no plural. A tabela completa, payloads e respo
 |---|---|---|
 | POST / GET | `/usuarios` | Cadastrar / listar dados resumidos de usuários |
 | POST | `/usuarios/login` | Autenticar usuário |
+| GET | `/usuario/eu` | Consultar identidade autenticada pelo token |
+| GET / POST / PUT / DELETE | `/grupos` | Gerenciar grupos (ADMIN) |
+| GET | `/auditoria` | Consultar trilha de acesso, com filtros (ADMIN) |
 | GET / POST | `/fases` | Consultar / cadastrar fases |
 | GET / POST | `/materias` | Consultar / cadastrar matérias |
 | GET / POST | `/postagens` | Consultar / publicar postagens |
@@ -133,9 +141,11 @@ A aplicação segue organização em camadas:
 - **model**: entidades persistidas;
 - **config**: configuração do Spring, dados iniciais e OpenAPI.
 
-## Limitações do protótipo
+## Autorização e auditoria
 
-A autenticação ainda é demonstrativa e não emite token nem implementa autorização por perfil. Antes de publicar o sistema, implementar autenticação/autorização (por exemplo Spring Security + JWT), validação de entrada mais completa, política de CORS por ambiente, migrações de banco (Flyway/Liquibase), paginação e logs/auditoria. Senhas novas são armazenadas com BCrypt; credenciais legadas em texto puro são convertidas para BCrypt após o primeiro login válido. O banco H2 em arquivo atende à demonstração; produção deve usar banco gerenciado e credenciais via variáveis de ambiente.
+O token local e o fluxo Google carregam `id`, `email` e `role` (`ROLE_ALUNO`, `ROLE_PROFESSOR` ou `ROLE_ADMIN`). Somente cadastro/login, OAuth, Swagger e consultas GET de postagem/fase/matéria são públicos. Alterações em fases e matérias exigem professor ou administrador; rotas `/grupos/**` e `/auditoria/**` exigem administrador. A API grava método, URI, IP, agente, status e identidade (ou `anonimo`) no H2, sem persistir credenciais nem cabeçalhos de autorização.
+
+O Hibernate atualiza o esquema H2 com `ddl-auto=update`; as novas tabelas de grupos, associação e auditoria são criadas sem recriar as tabelas existentes. Senhas novas são armazenadas com BCrypt; credenciais legadas em texto puro são convertidas para BCrypt após o primeiro login válido. Para produção, configure segredo JWT/CORS próprios, não exponha o console H2 e considere banco gerenciado, migrações versionadas e paginação dos logs.
 
 ## Documentação da iteração
 

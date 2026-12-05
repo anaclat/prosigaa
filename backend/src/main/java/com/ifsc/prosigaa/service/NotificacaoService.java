@@ -14,11 +14,13 @@ import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
 
 import java.time.LocalDateTime;
+import java.util.logging.Logger;
 
 @Service
 @RequiredArgsConstructor
 // Serviço publica eventos de domínio no STOMP; o fluxo é assíncrono e desacoplado da resposta REST.
 public class NotificacaoService {
+    private static final Logger LOGGER = Logger.getLogger(NotificacaoService.class.getName());
 
     private final SimpMessagingTemplate messagingTemplate;
 
@@ -27,10 +29,34 @@ public class NotificacaoService {
             return;
         }
 
+        long inicio = System.nanoTime();
+        Thread thread = Thread.currentThread();
         // O destino permite ao cliente assinar notificações do usuário; ele não é uma rota REST.
-        messagingTemplate.convertAndSend(
-                "/topic/usuarios/" + usuarioId + "/notifications",
-                notification);
+        try {
+            messagingTemplate.convertAndSend(
+                    "/topic/usuarios/" + usuarioId + "/notifications",
+                    notification);
+        } finally {
+            long duracaoMs = (System.nanoTime() - inicio) / 1_000_000;
+            LOGGER.info(() -> "Notificação WebSocket para usuário " + usuarioId
+                    + " enviada em " + duracaoMs + " ms; thread=" + thread
+                    + "; virtual=" + thread.isVirtual());
+        }
+    }
+
+    @Async
+    public void notificarAnexoProcessado(Long usuarioId, Long postagemId, String nomeAnexo) {
+        if (usuarioId == null || postagemId == null || nomeAnexo == null || nomeAnexo.isBlank()) {
+            return;
+        }
+        NotificacaoDTO notification = new NotificacaoDTO(
+                System.currentTimeMillis(),
+                "O anexo " + nomeAnexo + " da sua postagem está disponível.",
+                TipoNotificacao.ANEXO,
+                postagemId,
+                null,
+                LocalDateTime.now());
+        enviarParaUsuario(usuarioId, notification);
     }
 
     @Async

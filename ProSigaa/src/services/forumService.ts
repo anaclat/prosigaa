@@ -1,5 +1,5 @@
 import type { BackendPostDTO, ForumAttachment, ForumMateria, ForumPhase, ForumPost } from '../interfaces/forum'
-import { API_URL, readApiError } from './api'
+import { API_URL, authenticatedFetch, readApiError } from './api'
 
 function normalizePost(post: BackendPostDTO): ForumPost {
   const category = post.tipo === 'DUVIDA' ? 'DUVIDA' : 'MATERIAL_ESTUDO'
@@ -105,9 +105,9 @@ export async function createPost(payload: {
     const formData = new FormData()
     formData.append('dados', new Blob([JSON.stringify(dados)], { type: 'application/json' }))
     arquivos.forEach((arquivo) => formData.append('arquivos', arquivo))
-    response = await fetch(`${API_URL}/postagens`, { method: 'POST', body: formData })
+    response = await authenticatedFetch(`${API_URL}/postagens`, { method: 'POST', body: formData })
   } else {
-    response = await fetch(`${API_URL}/postagens`, {
+    response = await authenticatedFetch(`${API_URL}/postagens`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(dados),
@@ -123,7 +123,7 @@ export async function createPost(payload: {
 }
 
 export async function createComment(postId: string | number, payload: { conteudo: string; usuarioId: number }): Promise<ForumPost> {
-  const response = await fetch(`${API_URL}/postagens/${postId}/comentarios`, {
+  const response = await authenticatedFetch(`${API_URL}/postagens/${postId}/comentarios`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
@@ -138,14 +138,14 @@ export async function createComment(postId: string | number, payload: { conteudo
 }
 
 export async function deletePost(postId: string, userId: number): Promise<void> {
-  const response = await fetch(`${API_URL}/postagens/${postId}?usuarioId=${encodeURIComponent(String(userId))}`, { method: 'DELETE' })
+  const response = await authenticatedFetch(`${API_URL}/postagens/${postId}?usuarioId=${encodeURIComponent(String(userId))}`, { method: 'DELETE' })
   if (!response.ok) {
     throw new Error(await readApiError(response, 'Não foi possível excluir a postagem.'))
   }
 }
 
 export async function deleteComment(commentId: string, userId: number): Promise<void> {
-  const response = await fetch(`${API_URL}/postagens/comentarios/${commentId}?usuarioId=${encodeURIComponent(String(userId))}`, {
+  const response = await authenticatedFetch(`${API_URL}/postagens/comentarios/${commentId}?usuarioId=${encodeURIComponent(String(userId))}`, {
     method: 'DELETE',
   })
 

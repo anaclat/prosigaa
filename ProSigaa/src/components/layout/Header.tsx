@@ -35,6 +35,7 @@ export function Header() {
   const handleLogout = () => {
     window.localStorage.removeItem('usuarioId')
     window.localStorage.removeItem('usuarioNome')
+    window.localStorage.removeItem('accessToken')
     window.localStorage.removeItem('prosigaa-user-id')
     navigate('/', { replace: true })
   }

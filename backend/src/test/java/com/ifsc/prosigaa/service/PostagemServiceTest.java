@@ -43,12 +43,19 @@ class PostagemServiceTest {
     @Mock
     private ArquivoPostagemStorage arquivoStorage;
 
+    @Mock
+    private ProcessamentoAnexoPostagemService processamentoAnexoService;
+
+    @Mock
+    private PostagemAnexoStatusService anexoStatusService;
+
     private PostagemService postagemService;
 
     @BeforeEach
     void configurar() {
         postagemService = new PostagemService(
-                postagemRepository, anexoRepository, usuarioService, faseService, materiaService, arquivoStorage
+                postagemRepository, anexoRepository, usuarioService, faseService, materiaService, arquivoStorage,
+                processamentoAnexoService, anexoStatusService
         );
     }
 

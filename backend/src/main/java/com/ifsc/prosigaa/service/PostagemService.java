@@ -14,9 +14,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
-import java.io.UncheckedIOException;
 import java.util.List;
-import java.util.ArrayList;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
@@ -30,19 +28,25 @@ public class PostagemService {
     private final FaseService faseService;
     private final MateriaService materiaService;
     private final ArquivoPostagemStorage arquivoStorage;
+    private final ProcessamentoAnexoPostagemService processamentoAnexoService;
+    private final PostagemAnexoStatusService anexoStatusService;
 
     public PostagemService(PostagemRepository postagemRepository,
                            AnexoPostagemRepository anexoRepository,
                            UsuarioService usuarioService,
                            FaseService faseService,
                            MateriaService materiaService,
-                           ArquivoPostagemStorage arquivoStorage) {
+                           ArquivoPostagemStorage arquivoStorage,
+                           ProcessamentoAnexoPostagemService processamentoAnexoService,
+                           PostagemAnexoStatusService anexoStatusService) {
         this.postagemRepository = postagemRepository;
         this.anexoRepository = anexoRepository;
         this.usuarioService = usuarioService;
         this.faseService = faseService;
         this.materiaService = materiaService;
         this.arquivoStorage = arquivoStorage;
+        this.processamentoAnexoService = processamentoAnexoService;
+        this.anexoStatusService = anexoStatusService;
     }
 
     @Transactional
@@ -53,36 +57,29 @@ public class PostagemService {
     @Transactional
     public PostagemDTO cadastrar(CadastroPostagemDTO dto, List<MultipartFile> arquivos) {
         validar(dto);
-        arquivoStorage.validarArquivos(arquivos);
-
         Usuario usuario = usuarioService.buscar(dto.usuarioId());
         Fase fase = faseService.buscar(dto.faseId());
         Materia materia = materiaService.buscar(dto.materiaId());
-
-        List<ArquivoPostagemStorage.ArquivoArmazenado> arquivosArmazenados = new ArrayList<>();
-        try {
-            if (arquivos != null) {
-                for (MultipartFile arquivo : arquivos) {
-                    arquivosArmazenados.add(arquivoStorage.salvar(arquivo));
-                }
-            }
-        } catch (IOException e) {
-            excluirArquivos(arquivosArmazenados, e);
-            throw new UncheckedIOException(e);
-        } catch (RuntimeException e) {
-            excluirArquivos(arquivosArmazenados, e);
-            throw e;
-        }
-        agendarLimpezaSeTransacaoFalhar(arquivosArmazenados);
+        List<ArquivoPostagemStorage.ArquivoPendente> arquivosPendentes =
+                arquivoStorage.prepararParaProcessamento(arquivos);
 
         Postagem postagem = new Postagem(dto.titulo(), dto.conteudo(), dto.urlImagem(),
                 dto.tipo(), usuario, fase, materia, dto.anonima());
-        arquivosArmazenados.forEach(arquivo -> postagem.adicionarAnexo(new AnexoPostagem(
-                arquivo.nomeOriginal(), arquivo.chaveArquivo(), arquivo.tipoConteudo(),
-                arquivo.tamanhoBytes(), postagem
-        )));
+        if (!arquivosPendentes.isEmpty()) {
+            postagem.marcarAnexosPendentes();
+        }
 
-        return toDTO(postagemRepository.save(postagem));
+        Postagem salva;
+        try {
+            salva = postagemRepository.save(postagem);
+            if (!arquivosPendentes.isEmpty()) {
+                agendarProcessamentoAposCommit(salva.getId(), arquivosPendentes);
+            }
+        } catch (RuntimeException erro) {
+            limparArquivosPendentes(arquivosPendentes);
+            throw erro;
+        }
+        return toDTO(salva);
     }
 
     @Transactional(readOnly = true)
@@ -143,7 +140,7 @@ public class PostagemService {
         return new PostagemDTO(
                 p.getId(), p.getTitulo(), p.getConteudo(), p.getUrlImagem(),
                 p.getTipo(), p.getCriadoEm(), usuario, fase, materia,
-                comentarios, p.getCurtidas().size(), p.isAnonima(), anexos
+                comentarios, p.getCurtidas().size(), p.isAnonima(), anexos, p.getStatusAnexos()
         );
     }
 
@@ -191,14 +188,34 @@ public class PostagemService {
         return arquivoStorage.carregar(anexo.getChaveArquivo());
     }
 
-    private void agendarLimpezaSeTransacaoFalhar(
-            List<ArquivoPostagemStorage.ArquivoArmazenado> arquivos) {
-        if (!TransactionSynchronizationManager.isSynchronizationActive() || arquivos.isEmpty()) return;
+    private void agendarProcessamentoAposCommit(
+            Long postagemId, List<ArquivoPostagemStorage.ArquivoPendente> arquivosPendentes) {
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            limparArquivosPendentes(arquivosPendentes);
+            throw new IllegalStateException("O processamento de anexos exige uma transação ativa.");
+        }
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                try {
+                    processamentoAnexoService.processar(postagemId, arquivosPendentes);
+                } catch (RuntimeException erro) {
+                    limparArquivosPendentes(arquivosPendentes);
+                    try {
+                        anexoStatusService.marcarFalha(postagemId);
+                    } catch (RuntimeException erroStatus) {
+                        erro.addSuppressed(erroStatus);
+                    }
+                    LOGGER.log(Level.SEVERE,
+                            "Não foi possível agendar o processamento dos anexos da postagem " + postagemId + ".",
+                            erro);
+                }
+            }
+
             @Override
             public void afterCompletion(int status) {
                 if (status != STATUS_COMMITTED) {
-                    arquivos.forEach(arquivo -> excluirArquivoComLog(arquivo.chaveArquivo()));
+                    limparArquivosPendentes(arquivosPendentes);
                 }
             }
         });
@@ -209,27 +226,18 @@ public class PostagemService {
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
             @Override
             public void afterCommit() {
-                chavesArquivos.forEach(PostagemService.this::excluirArquivoComLog);
+                processamentoAnexoService.excluirArquivosAsync(chavesArquivos);
             }
         });
     }
 
-    private void excluirArquivos(List<ArquivoPostagemStorage.ArquivoArmazenado> arquivos, Exception causa) {
+    private void limparArquivosPendentes(List<ArquivoPostagemStorage.ArquivoPendente> arquivos) {
         for (var arquivo : arquivos) {
             try {
-                arquivoStorage.excluir(arquivo.chaveArquivo());
+                arquivoStorage.excluirPendente(arquivo);
             } catch (IOException erroLimpeza) {
-                causa.addSuppressed(erroLimpeza);
-                LOGGER.log(Level.SEVERE, "Não foi possível remover um anexo após falha no cadastro.", erroLimpeza);
+                LOGGER.log(Level.SEVERE, "Não foi possível remover um anexo temporário.", erroLimpeza);
             }
-        }
-    }
-
-    private void excluirArquivoComLog(String chaveArquivo) {
-        try {
-            arquivoStorage.excluir(chaveArquivo);
-        } catch (IOException erroLimpeza) {
-            LOGGER.log(Level.SEVERE, "Não foi possível remover um arquivo de anexo.", erroLimpeza);
         }
     }
 

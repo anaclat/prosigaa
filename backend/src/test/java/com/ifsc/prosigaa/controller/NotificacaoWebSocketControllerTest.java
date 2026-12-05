@@ -1,12 +1,17 @@
 package com.ifsc.prosigaa.controller;
 
 import com.ifsc.prosigaa.service.NotificacaoService;
+import com.ifsc.prosigaa.security.JwtService;
+import com.ifsc.prosigaa.config.SecurityConfig;
+import com.ifsc.prosigaa.security.JwtAuthenticationFilter;
+import com.ifsc.prosigaa.service.UsuarioService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.http.MediaType;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.context.annotation.Import;
 import org.springframework.test.web.servlet.MockMvc;
 
 import static org.mockito.ArgumentMatchers.eq;
@@ -16,6 +21,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @WebMvcTest(NotificacaoWebSocketController.class)
+@Import({SecurityConfig.class, JwtAuthenticationFilter.class})
 class NotificacaoWebSocketControllerTest {
 
     @Autowired
@@ -27,9 +33,15 @@ class NotificacaoWebSocketControllerTest {
     @MockitoBean
     private NotificacaoService notificacaoService;
 
+    @MockitoBean
+    private JwtService jwtService;
+
+    @MockitoBean
+    private UsuarioService usuarioService;
+
     @Test
     void deveEnviarNotificacaoDeTesteParaCanalPublico() throws Exception {
-        mockMvc.perform(post("/api/test/notify")
+        mockMvc.perform(post("/api/test/notify").with(org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user("aluno").roles("ALUNO"))
         .contentType(MediaType.APPLICATION_JSON)
         .content("{\"mensagem\":\"Teste de notificação\"}"))
         .andExpect(status().isOk())
@@ -41,7 +53,7 @@ class NotificacaoWebSocketControllerTest {
 
     @Test
     void deveEnviarNotificacaoDeTesteParaCanalDoUsuarioInformado() throws Exception {
-        mockMvc.perform(post("/api/test/notify")
+        mockMvc.perform(post("/api/test/notify").with(org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user("aluno").roles("ALUNO"))
         .param("userId", "10")
         .contentType(MediaType.APPLICATION_JSON)
         .content("{\"mensagem\":\"Teste para o usuário\"}"))
