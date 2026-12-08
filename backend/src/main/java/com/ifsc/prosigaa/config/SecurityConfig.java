@@ -35,6 +35,8 @@ public class SecurityConfig {
                 .csrf(csrf -> csrf.disable())
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
+                        .requestMatchers(HttpMethod.POST, "/usuarios/*/acesso").hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.DELETE, "/usuarios/*/limitador").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                         .requestMatchers(HttpMethod.POST, "/usuario", "/usuarios", "/usuario/login", "/usuarios/login",
                                 "/usuario/cadastro", "/usuarios/cadastro").permitAll()

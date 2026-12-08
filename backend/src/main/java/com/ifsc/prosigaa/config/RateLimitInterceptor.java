@@ -175,6 +175,10 @@ public class RateLimitInterceptor implements HandlerInterceptor {
         return limit;
     }
 
+    public void resetarPorUsuario(Long usuarioId) {
+        buckets.remove("write:" + usuarioId);
+    }
+
     private enum Profile {
         AUTH("auth"),
         WRITE("write"),

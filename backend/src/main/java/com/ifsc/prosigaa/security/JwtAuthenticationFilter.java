@@ -16,6 +16,7 @@ import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
+import com.ifsc.prosigaa.service.BloqueioUsuarioService;
 
 import java.io.IOException;
 import java.util.List;
@@ -23,9 +24,11 @@ import java.util.List;
 @Component
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
     private final JwtService jwtService;
+    private final BloqueioUsuarioService bloqueioUsuarioService;
 
-    public JwtAuthenticationFilter(JwtService jwtService) {
+    public JwtAuthenticationFilter(JwtService jwtService, BloqueioUsuarioService bloqueioUsuarioService) {
         this.jwtService = jwtService;
+        this.bloqueioUsuarioService = bloqueioUsuarioService;
     }
 
     @Override
@@ -48,6 +51,14 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                         principal, null, List.of(new SimpleGrantedAuthority(role)));
                 SecurityContextHolder.getContext().setAuthentication(authentication);
                 request.setAttribute(LogAuditoriaFilter.AUDIT_USER_ATTR, email);
+
+                if (bloqueioUsuarioService.estaBloqueado(userId)) {
+                    SecurityContextHolder.clearContext(); // Limpa a autenticação antes de barrar
+                    response.setStatus(HttpServletResponse.SC_FORBIDDEN); // 403 Forbidden
+                    response.setContentType("application/json;charset=UTF-8");
+                    response.getWriter().write("{\"erro\": \"Acesso bloqueado pelo administrador.\"}");
+                    return; // Impede que a requisição chegue no Controller
+                }
             } catch (JwtException | IllegalArgumentException exception) {
                 SecurityContextHolder.clearContext();
                 response.sendError(HttpServletResponse.SC_UNAUTHORIZED, "Token inválido ou expirado.");

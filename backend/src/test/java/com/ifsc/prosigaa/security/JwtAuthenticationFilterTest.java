@@ -10,6 +10,7 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockFilterChain;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.security.core.context.SecurityContextHolder;
+import com.ifsc.prosigaa.service.BloqueioUsuarioService;
 
 import java.io.IOException;
 
@@ -19,8 +20,9 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 class JwtAuthenticationFilterTest {
     private static final String SECRET = "prosigaa-test-secret-that-is-long-enough-for-hmac-sha-256";
 
+    private final BloqueioUsuarioService bloqueioUsuarioService = new BloqueioUsuarioService();
     private final JwtService jwtService = new JwtService(SECRET, 60_000);
-    private final JwtAuthenticationFilter filter = new JwtAuthenticationFilter(jwtService);
+    private final JwtAuthenticationFilter filter = new JwtAuthenticationFilter(jwtService, bloqueioUsuarioService);
 
     @AfterEach
     void limparContexto() {
